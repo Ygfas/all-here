@@ -1,0 +1,56 @@
+function parse(content, max) {
+  const raw = String(content).replace(/```(?:json)?/g, "");
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start === -1 || end <= start) return null;
+  let obj;
+  try {
+    obj = JSON.parse(raw.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+  const answer = typeof obj?.answer === "string" ? obj.answer.trim() : "";
+  if (!answer || answer.length > 2000) return null;
+  const used = Array.isArray(obj?.used)
+    ? obj.used.filter((n) => Number.isInteger(n) && n >= 1 && n <= max)
+    : [];
+  if (!used.length) return null;
+  return { answer, used: [...new Set(used)] };
+}
+
+/** LLM OpenAI-compatible perangkai jawaban; null kalau tanpa key atau gagal (pemanggil pakai kutipan). */
+export async function synthesize(question, passages, { env = process.env, fetchImpl = fetch } = {}) {
+  if (!env.LLM_API_KEY) return null;
+  const base = (env.LLM_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
+  const model = env.LLM_MODEL || "openai/gpt-4o-mini";
+  const numbered = passages.map((p, i) => `[${i + 1}] ${p}`).join("\n\n");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+
+  try {
+    const res = await fetchImpl(`${base}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.LLM_API_KEY}` },
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        messages: [
+          {
+            role: "system",
+            content:
+              'Jawab pertanyaan HANYA berdasarkan passage bernomor yang diberikan. Balas HANYA JSON: {"answer":"...","used":[nomor passage yang dipakai]}. Pakai bahasa yang sama dengan pertanyaan. Kalau passage tidak cukup, bilang terus terang dan kosongkan used.',
+          },
+          { role: "user", content: `Pertanyaan: ${question}\n\nPassage:\n${numbered}` },
+        ],
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return parse(data?.choices?.[0]?.message?.content ?? "", passages.length);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

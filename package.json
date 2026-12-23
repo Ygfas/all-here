@@ -1,0 +1,30 @@
+{
+  "name": "all-three",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "vitest run",
+    "migrate": "node scripts/migrate.mjs",
+    "seed": "node scripts/seed.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "@neondatabase/serverless": "^1.2.2",
+    "jstat": "^1.9.6",
+    "next": "16.5.3",
+    "papaparse": "^5.7.2",
+    "pdfjs-dist": "^6.5.438",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "pdf-lib": "^1.17.1",
+    "tailwindcss": "^4.3.5",
+    "vitest": "^5.1.2"
+  }
+}
