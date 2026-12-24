@@ -1,8 +1,22 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 export const hex = (bytes = 6) => randomBytes(bytes).toString("hex");
+export const hashToken = (token) => createHash("sha256").update(String(token)).digest("hex");
 export const newProjectId = () => hex(6);
 export const newDocId = () => hex(6);
 export const newChunkId = () => hex(6);
 export const newTaskId = () => hex(6);
+export const newRevisionId = () => hex(6);
+export const newQuoteId = () => hex(6);
+export const newMilestoneId = () => hex(6);
+export const newNoteId = () => hex(6);
+export const newOutlineId = () => hex(6);
+export const newAdminId = () => hex(6);
+export const newCommentId = () => hex(6);
+export const newActivityId = () => hex(6);
+export const newShareToken = () => hex(16);
+export const newSnapshotId = () => hex(6);
+export const newKorpusId = () => hex(6);
+export const newCodeId = () => hex(6);
+export const newPertemuanId = () => hex(6);
 export const newEditKey = () => hex(16);

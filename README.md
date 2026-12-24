@@ -1,72 +1,167 @@
-# All Three — baca bahan, hitung data, jaga tenggat
+# All Three
 
-Satu proyek untuk skripsi atau satu mata kuliah. Tanpa akun.
+**A local-first thesis workspace for Indonesian students — no account required.**
 
-- **Bahan**: unggah PDF, tanya isinya, jawaban menyebut nama dokumen dan halaman (kutipan).
-- **Data**: unggah CSV, pilih uji (deskriptif, korelasi Pearson, regresi linear, uji t independen, chi-square), dapat tabel, grafik, dan paragraf interpretasi. Semua dihitung di browser; CSV tidak pernah dikirim ke server.
-- **Tenggat**: tempel chat tugas, tanggal seperti "besok", "jumat", "24/12", "5 Januari 2027" dikenali, hasilnya bisa dikoreksi sebelum disimpan, lalu diekspor ke kalender (.ics).
-- **Tanya**: satu kotak yang memilih sendiri mau menjawab dari dokumen atau menghitung dari data (bisa diganti manual).
+Read your sources, test your data, draft your chapters, get supervisor feedback, and keep your deadlines in one project. Indonesian UI, one shared edit link, no sign-up.
 
-## Jalan di lokal
+> Bahasa Indonesia: [README.id.md](README.id.md)
+
+![Workspace](docs/screenshots/workspace-desktop.png)
+
+## Why another thesis app?
+
+| | All Three | Zotero / Mendeley | Notion / Obsidian | SPSS / JASP | Google Docs |
+|---|---|---|---|---|---|
+| No account, edit-link ownership | ✅ | — | — | — | — |
+| CSV cleaning + statistics in the browser (no upload) | ✅ | — | — | desktop only | — |
+| PDF Q&A with page citations | ✅ | — | — | — | — |
+| Citation manager + APA/Chicago/IEEE + BibTeX/RIS/DOI | ✅ | ✅ | — | — | — |
+| Qualitative coding + theme matrix | ✅ | — | manual | — | — |
+| Supervisor link with verify + comments | ✅ | — | shared doc | — | shared doc |
+| Works without any API key | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+All Three is not a replacement for a reference manager or a full statistics suite. It is the **glue**: one workflow for small-to-medium undergraduate theses, with privacy-friendly browser-side statistics and a two-way supervisor link that needs no accounts.
+
+## Features
+
+### Sources & references
+- **Files**: upload PDFs (max 12 MB / 80 pages), tag chapter (Bab 1–5, Proposal, Journal, Other) and status (Draft/Revision/Final); non-PDF files are tracked as links.
+- **Ask**: one box routes questions to your PDFs or your dataset; answers cite document name and page. Works extractively with no API key; an optional OpenAI-compatible LLM can synthesize answers.
+- **Quotes**: save quotes with author/year/title/page/source/chapter; import BibTeX/RIS files or DOI via CrossRef; copy or download bibliography in APA, Chicago, or IEEE; in-text citations; BibTeX export; check citations in PDFs and in the manuscript against the bibliography.
+- **Corpus**: paste YouTube/TikTok/X links for public oEmbed metadata, optionally fetch public YouTube comments (innertube, no login), convert corpus to CSV, or use the optional Python CLI (`scripts/riset/fetch.py`).
+
+### Writing
+- **Manuscript** (Naskah): per-chapter draft editor with word targets and progress, insert citations from your library (APA/Chicago/IEEE), check manuscript citations, export combined `.md` or Word `.doc` with bibliography.
+- **Qualitative coding** (Koding): quote → code → theme → source, theme groups, theme × source matrix, Markdown summary for Chapter 4.
+- **Audio transcription (STT)**: upload interview audio, transcribe via an OpenAI/Whisper-compatible API, save as a note. Optional; needs `STT_API_KEY`.
+- **Notes**: Obsidian-style notes with `[[links]]`, backlinks, and an SVG graph map.
+
+### Data & statistics (all in the browser — CSV never uploaded)
+- Upload CSV, clean it first: trim, decimal commas, force numeric, drop empty/duplicate rows, impute missing values (mean/median/mode), before→after report, download cleaned CSV.
+- Tests with tables, charts and Indonesian interpretation paragraphs: descriptive stats, Pearson, regression, independent t-test, chi-square, **Shapiro-Wilk, Levene, Cronbach alpha + item-total validity, Spearman, Mann-Whitney U, paired Wilcoxon, one-way ANOVA, paired t-test, Welch t-test, ANOVA + pairwise Bonferroni**.
+- Reference values validated against SciPy in `tests/statlanjut.test.js`.
+
+### Supervision, deadlines & reporting
+- **Supervision**: per-chapter supervisor notes, done checkboxes, supervisor verification via a read-only link, summary to copy for the next meeting.
+- **Meetings**: date, agenda, outcome, follow-ups (auto-added to supervision revisions), `.ics` export.
+- **Share**: supervisor link (read + comment) and editor link (can edit), expiry (permanent/7/30/90 days), comments, activity log; tokens hashed in DB.
+- **Supervisor room** (`/dosen`): all projects opened via access links on this device, readiness, open comments/revisions, next milestone.
+- **Deadlines**: paste task chats; relative/absolute Indonesian dates are parsed, editable, exportable to `.ics`.
+- **Timeline & checklist**: milestones, chapter progress, 18-item checklist, 16-syllabus outline; project templates (quantitative, qualitative, paper).
+- **Version history**: up to 20 project snapshots, restore with automatic backup of current state.
+- **Writing log**: daily words/minutes, streak, 14-day chart.
+- **Readiness score & report**: print-ready supervision report (print dialog → PDF); defense practice questions generated from PDF text.
+- **Backup**: download/restore full project JSON (PDF chunks and local CSVs excluded).
+
+### Optional LLM assistant
+With `LLM_API_KEY`: paraphrase, summarize, weak-argument check, and defense questions in the Manuscript tab, plus synthesized literature answers in Ask. Without a key everything still works (extractive answers, heuristic questions).
+
+## Quick start
+
+Requirements: Node.js >= 20.9, npm, and a [Neon](https://neon.tech) Postgres database (free tier works). All Three uses `@neondatabase/serverless` over HTTP, so a plain local Postgres URL is not supported.
 
 ```bash
+git clone https://github.com/OWNER/REPO.git
+cd REPO
 npm install
-# isi DATABASE_URL di .env (Neon; tabel berprefix at_)
-npm run migrate          # ok: 4 tabel
-npm run seed             # opsional: proyek contoh "Skripsi — contoh"
-npm run dev -- -p 3100   # http://localhost:3100  (port 3000 mesin ini dipakai proses lain)
+cp .env.example .env       # fill DATABASE_URL
+npm run migrate            # ok: 20 tabel
+npm run seed               # optional demo project
+npm run dev -- -p 3100     # http://localhost:3100
 ```
 
-Produksi lokal: `npm run build && npx next start -p 3100`.
+Production locally: `npm run build && npx next start -p 3100`.
 
-## Environment
+## Environment variables
 
-| Key | Wajib | Keterangan |
+| Key | Required | Notes |
 |---|---|---|
-| `DATABASE_URL` | ya | Connection string Neon Postgres |
-| `LLM_BASE_URL` | tidak | Default `https://openrouter.ai/api/v1` |
-| `LLM_API_KEY` | tidak | Jika diisi, jawaban literatur dirangkai LLM (endpoint OpenAI-compatible) dengan sitasi bernomor; jika kosong/gagal → jawaban ekstraktif berupa kutipan halaman teratas |
-| `LLM_MODEL` | tidak | Default `openai/gpt-4o-mini` |
-| `EMBED_MODEL` | tidak | Default `Xenova/multilingual-e5-small` (dimensi 384, prefix `query:`/`passage:`) |
+| `DATABASE_URL` | yes | Neon Postgres connection string; tables are prefixed `at_` |
+| `LLM_BASE_URL` | no | Default `https://openrouter.ai/api/v1` |
+| `LLM_API_KEY` | no | OpenAI-compatible key; enables Ask synthesis and Manuscript assistant |
+| `LLM_MODEL` | no | Default `openai/gpt-4o-mini` |
+| `STT_API_KEY` | no | OpenAI/Whisper-compatible key for interview transcription |
+| `STT_BASE_URL` | no | Default `https://api.openai.com/v1` |
+| `STT_MODEL` | no | Default `whisper-1` |
+| `EMBED_MODEL` | no | Default `Xenova/multilingual-e5-small` (384-dim, `query:`/`passage:` prefixes) |
 
-## Tes & cek
+Never commit `.env`. On a public deployment, add per-IP rate limiting before enabling key-backed endpoints — see [SECURITY.md](SECURITY.md).
+
+## Scripts
 
 ```bash
-npm test                     # vitest: csv, stat, interpret, router, deadline, ics, retrieval, llm, pdf, auth (58 tes)
-node scripts/check-embed.mjs # dim=384, mirip > beda, query terdekat benar
-node scripts/check-pdf.mjs path/ke/file.pdf
+npm run dev        # next dev
+npm run build      # next build
+npm run start      # next start
+npm test           # vitest: 35 files, 222 tests
+npm run lint       # eslint (next core-web-vitals)
+npm run migrate    # idempotent schema migration (20 tables)
+npm run seed       # create a demo project
 ```
 
-Acuan angka statistik di tes: uji t A=[12,14,15,13,16] vs B=[10,11,13,12,9] → t=3,0, df=8, p=0,017072; korelasi/regresi X=[1..5], Y=[2,4,5,4,5] → r=0,774597, p=0,124027; chi-square [[10,20],[20,10]] → χ²=6,666667, p=0,009823.
+Extra checks: `node scripts/check-embed.mjs`, `node scripts/check-pdf.mjs path/to/file.pdf`.
 
-## Cara kerja singkat
+## Testing
 
-- **Pemilik** = perangkat yang menyimpan `editKey` di localStorage. Link `#k=<editKey>` memindahkan hak edit ke perangkat lain (hash langsung dibersihkan dari address bar). Link tanpa `#k=` = mode "Hanya lihat": bisa membaca dan bertanya, tidak bisa mengunggah/menghapus/mengubah tugas.
-- **PDF** (maks 12 MB, 80 halaman) diurai per halaman dengan `pdfjs-dist`, dipecah jadi potongan ±900 karakter (tumpang tindih 150), di-embed di server dengan model e5 kecil, disimpan di `at_chunks.embedding` (jsonb). Pencarian = cosine brute force di Node, 5 potongan teratas. PDF tanpa teks (hasil scan) ditolak dengan pesan jelas.
-- **Statistik** jalan di browser dengan `jstat` untuk p-value; sumber logika di `src/lib/stat.js`, `interpret.js`, `router.js`, `run.js`.
-- **Dataset** disimpan di localStorage `at:dataset:<projectId>` (maks 1,5 MB; lebih dari itu hanya di memori).
-- **Tenggat** disimpan di Neon (`at_tasks`), waktu relatif dihitung dengan WIB tetap (UTC+7).
+- `npm test` — 35 files / 222 unit tests covering CSV, statistics (reference values from SciPy), interpretation, router, deadlines, ICS, retrieval, LLM, PDF, auth, templates, quotes, DOI, links, YouTube comments, cleaning, coding, manuscript, meetings, defense questions, timeline, reports, citations, checklist, readiness, writing log, references, search, backup, notes, outline, collaboration, recovery, snapshots, and STT.
+- `npm run lint` — Next.js core-web-vitals ESLint config.
+- CI runs lint + tests + build on every push and PR (`.github/workflows/ci.yml`).
 
-## Batasan MVP
+## How it works (short version)
 
-- Tanpa rate limit di `POST /ask` dan `POST /documents`: jangan pasang `LLM_API_KEY` di deployment publik sebelum ada pembatasan per IP.
-- Uji t mengasumsikan varians kelompok sama; belum ada uji asumsi (normalitas/homogenitas). Selalu periksa ulang hasil sebelum dikutip di skripsi.
-- `shortcut: cosine brute force di Node atas seluruh chunk proyek; pindah ke pgvector + HNSW saat melewati ~20k chunk`.
-- `shortcut: upload PDF lewat route handler; Vercel membatasi body ~4,5 MB, jadi di Vercel pakai PDF kecil dulu atau tambahkan upload langsung (presigned)`.
-- OCR belum ada; PDF hasil scan ditolak.
-- Dataset CSV hanya hidup di browser pemilik (tidak ikut link bagikan).
+- **Ownership without accounts**: the browser stores the owner's `editKey` in `localStorage`; an `#k=<editKey>` link transfers edit rights (the fragment is cleaned from the address bar). Links without `#k=` are read-only. Share links use `#s=<token>`; the server stores only SHA-256 hashes and shows raw tokens once.
+- **PDF & Ask**: PDFs are parsed per page by `pdfjs-dist`, chunked (~900 chars, 150 overlap), embedded server-side with the small e5 model, stored as JSONB in `at_chunks`. Search is brute-force cosine over project chunks (top 5). Scanned PDFs without text are rejected clearly.
+- **Statistics**: computed entirely in the browser with `jstat` (`src/lib/stat.js`, `statlanjut.js`, `run.js`, `interpret.js`); datasets live in `localStorage` (`at:dataset:<projectId>`), never uploaded.
+- **Storage**: Neon Postgres with `at_` prefixed tables; migrations are in `scripts/migrate.mjs`; backups/restores/snapshots are transactional.
+- **UI**: Next.js App Router (JSX), Tailwind CSS v4, glass × neumorph theme; icons from `react-icons/fi`.
 
-## Deploy (Vercel)
+## Deploy
 
-Set env `DATABASE_URL` (dan opsional `LLM_*`), jalankan `npm run migrate` sekali ke database produksi, lalu deploy seperti Next.js biasa. `next.config.mjs` menandai `pdfjs-dist`, `@huggingface/transformers`, dan `onnxruntime-node` sebagai `serverExternalPackages` supaya worker/binary-nya tidak dibundel Turbopack.
+Set `DATABASE_URL` (and optional keys) on Vercel, run `npm run migrate` once against the production database, then deploy as a normal Next.js app. `next.config.mjs` marks `pdfjs-dist`, `@huggingface/transformers`, and `onnxruntime-node` as `serverExternalPackages`.
 
-## Struktur
+Known platform limits: serverless request bodies are ~4.5 MB, so large PDFs/audio need direct uploads (presigned URLs) on Vercel; local PDF/corpus embedding downloads a model on first use.
+
+## Project structure
 
 ```
-app/                 layout, globals.css (tema glass × neumorph), page.js, p/[id]/page.js, api/...
-src/lib/             db, auth, http, ids, csv, stat, interpret, router, run, deadline, ics, retrieval, pdf, embed, llm, local
-src/components/      ui, TanyaBox, BahanPanel, DataPanel, HasilUji, TenggatPanel
-tests/               10 file tes vitest
-scripts/             migrate.mjs, seed.mjs, check-embed.mjs, check-pdf.mjs, lib/pdf-fixture.mjs
-docs/screenshots/    hasil capture REA (desktop, mobile, 390px)
+app/                 layout, globals.css, home, p/[id] workspace, dosen, api routes
+src/lib/             pure domain logic: db, auth, stat, statlanjut, interpret, router, run,
+                     deadline, ics, retrieval, pdf, embed, llm, stt, skripsi, kutipan, doi,
+                     tautan, komentar, clean, koding, naskah, pertemuan, sidang, timeline,
+                     laporan, sitasi, checklist, siap, log, referensi, cari, backup, catatan,
+                     alur, kolab, template, pemulihan, snapshot, versi
+src/components/      UI panels and shared primitives (ui.jsx)
+tests/               35 vitest files (pure logic, offline)
+scripts/             migrate.mjs, seed.mjs, check-embed.mjs, check-pdf.mjs, riset/fetch.py
+docs/screenshots/    desktop & mobile screenshots
 ```
+
+## Known limitations
+
+- **Not a plagiarism checker** and not a substitute for careful academic review; every statistic, paraphrase, citation, and generated question must be checked by the student.
+- **Statistics scope**: Shapiro-Wilk uses Royston's approximation (3–5,000 values); Cronbach validity uses significance (not r-table); ANOVA follow-up is pairwise Bonferroni (not Tukey HSD); multiple regression is not implemented yet.
+- **AI features need keys and have no built-in rate limit** (`/ask`, `/asisten`, `/transkrip`). Set up rate limiting before exposing them publicly.
+- **Scraping**: YouTube metadata/comments use public endpoints and can break or hit platform limits; TikTok/X comments are not supported. Respect platform terms and copyright.
+- **Files**: non-PDF files are catalogued as links only; OCR is not implemented (scanned PDFs are rejected); Vercel body limit ~4.5 MB.
+- **Export**: `.doc` export is Word-compatible HTML, not a real `.docx`. Word targets sync is manual (not yet linked to the writing log).
+- **Collab model**: bearer links in URL fragments; anyone with the link has access until revoked/expired.
+- Full list of implementation caveats (Indonesian) is in [README.id.md](README.id.md).
+
+## Roadmap
+
+- [ ] Rate limiting + security headers + demo deployment
+- [ ] Real `.docx` export and PDF reader → quote capture
+- [ ] PWA/offline shell and mobile navigation drawer
+- [ ] Multiple regression, r-table validity, Tukey HSD
+- [ ] English UI toggle
+- [ ] E2E tests (Playwright) and API integration tests in CI
+
+## Contributing
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). For security reports, follow [SECURITY.md](SECURITY.md).
+
+If you are a student or lecturer who finds this useful, a star ⭐ and feedback go a long way.
+
+## License
+
+[MIT](LICENSE) © 2026 All Three contributors

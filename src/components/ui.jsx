@@ -1,5 +1,5 @@
 export function GlassCard({ children, className = "" }) {
-  return <section className={`glass p-5 sm:p-6 ${className}`}>{children}</section>;
+  return <section className={`glass p-5 sm:p-7 ${className}`}>{children}</section>;
 }
 
 export function NeuButton({ children, className = "", ...props }) {
@@ -40,20 +40,20 @@ export function Badge({ children, tone = "slate" }) {
 
 export function PanelTitle({ children, hint }) {
   return (
-    <header className="mb-4">
-      <h2 className="text-base font-bold text-slate-900">{children}</h2>
-      {hint && <p className="mt-1 text-sm text-slate-600">{hint}</p>}
+    <header className="mb-5">
+      <h2 className="text-lg font-bold tracking-tight text-slate-900">{children}</h2>
+      {hint && <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-slate-600">{hint}</p>}
     </header>
   );
 }
 
-export function Notice({ children, tone = "error" }) {
+export function Notice({ children, tone = "error", className = "" }) {
   const cls =
     tone === "error"
       ? "bg-red-50 text-red-700 ring-red-200"
       : "bg-cyan-50 text-cyan-900 ring-cyan-200";
   return (
-    <p role={tone === "error" ? "alert" : "status"} className={`rounded-xl px-3 py-2 text-sm ring-1 ${cls}`}>
+    <p role={tone === "error" ? "alert" : "status"} className={`rounded-xl px-3 py-2 text-sm ring-1 ${cls} ${className}`}>
       {children}
     </p>
   );

@@ -173,6 +173,136 @@ function IsiSatu({ item }) {
       </>
     );
   }
+  const pCell = (p) => (p < 0.001 ? "< 0,001" : num(p, 3));
+  if (test === "shapiro") {
+    return (
+      <TableWrap>
+        <Tabel head={["kolom", "n", "W", "p"]} rows={[[res.name, res.n, num(res.W, 4), pCell(res.p)]]} />
+      </TableWrap>
+    );
+  }
+  if (test === "levene") {
+    return (
+      <TableWrap>
+        <Tabel
+          head={["kelompok", "F", "df1", "df2", "p"]}
+          rows={[[res.groups.join(", "), num(res.F, 3), res.df1, res.df2, pCell(res.p)]]}
+        />
+      </TableWrap>
+    );
+  }
+  if (test === "reliabilitas") {
+    return (
+      <>
+        <TableWrap>
+          <Tabel head={["butir", "responden", "alpha"]} rows={[[res.k, res.n, num(res.alpha, 3)]]} />
+        </TableWrap>
+        <TableWrap>
+          <Tabel
+            head={["item", "r item-total", "p", "status"]}
+            rows={res.itemTotal.map((it) => [it.col, num(it.r, 3), pCell(it.p), it.p < 0.05 ? "signifikan" : "belum"])}
+          />
+        </TableWrap>
+      </>
+    );
+  }
+  if (test === "spearman") {
+    return (
+      <TableWrap>
+        <Tabel head={["n", "ρ", "t", "df", "p"]} rows={[[res.n, num(res.rho, 3), num(res.t, 3), res.df, pCell(res.p)]]} />
+      </TableWrap>
+    );
+  }
+  if (test === "mann-whitney") {
+    return (
+      <TableWrap>
+        <Tabel
+          head={["kelompok", "n1", "n2", "U", "z", "p", "r"]}
+          rows={[[res.groups.join(" vs "), res.n1, res.n2, num(res.U, 1), num(res.z), pCell(res.p), num(res.r, 3)]]}
+        />
+      </TableWrap>
+    );
+  }
+  if (test === "wilcoxon") {
+    return (
+      <TableWrap>
+        <Tabel
+          head={["n", "W+", "W-", "T", "z", "p", "r"]}
+          rows={[[res.n, num(res.wp, 1), num(res.wm, 1), num(res.T, 1), num(res.z), pCell(res.p), num(res.r, 3)]]}
+        />
+      </TableWrap>
+    );
+  }
+  if (test === "paired-t") {
+    return (
+      <TableWrap>
+        <Tabel
+          head={["n", "selisih rata-rata", "sd selisih", "t", "df", "p", "d"]}
+          rows={[[res.n, num(res.meanDiff, 3), num(res.sdDiff, 3), num(res.t), res.df, pCell(res.p), num(res.d, 3)]]}
+        />
+      </TableWrap>
+    );
+  }
+  if (test === "welch") {
+    return (
+      <>
+        <TableWrap>
+          <Tabel
+            head={["kelompok", "n", "rata-rata"]}
+            rows={res.groups.map((g, i) => [g, i === 0 ? res.n1 : res.n2, num(i === 0 ? res.m1 : res.m2)])}
+          />
+        </TableWrap>
+        <TableWrap>
+          <Tabel
+            head={["t", "df", "p", "d"]}
+            rows={[[num(res.t), num(res.df, 2), pCell(res.p), num(res.d, 3)]]}
+          />
+        </TableWrap>
+      </>
+    );
+  }
+  if (test === "anova-posthoc") {
+    return (
+      <>
+        <TableWrap>
+          <Tabel
+            head={["kelompok", "F", "df1", "df2", "p", "η²"]}
+            rows={[[res.groups.join(", "), num(res.F, 3), res.df1, res.df2, pCell(res.p), num(res.eta2, 3)]]}
+          />
+        </TableWrap>
+        <TableWrap>
+          <Tabel
+            head={["pasangan", "selisih", "t", "p (Bonferroni)", "status"]}
+            rows={(res.pasangan ?? []).map((x) => [
+              `${x.a} vs ${x.b}`,
+              num(x.selisih),
+              num(x.t, 3),
+              pCell(x.p),
+              x.signifikan ? "signifikan" : "tidak",
+            ])}
+          />
+        </TableWrap>
+      </>
+    );
+  }
+  if (test === "anova") {
+    return (
+      <>
+        <TableWrap>
+          <Tabel
+            head={["kelompok", "F", "df1", "df2", "p", "η²"]}
+            rows={[[res.groups.join(", "), num(res.F, 3), res.df1, res.df2, pCell(res.p), num(res.eta2, 3)]]}
+          />
+        </TableWrap>
+        <TableWrap>
+          <Tabel
+            head={["kelompok", "rata-rata"]}
+            rows={res.groups.map((g, i) => [g, num(res.means[i])])}
+          />
+        </TableWrap>
+      </>
+    );
+  }
   return null;
 }
 
@@ -223,6 +353,16 @@ function labelUji(test) {
       regresi: "Regresi linear sederhana",
       "chi-square": "Chi-square",
       deskriptif: "Deskriptif",
+      shapiro: "Normalitas (Shapiro-Wilk)",
+      levene: "Homogenitas (Levene)",
+      reliabilitas: "Reliabilitas & validitas (Cronbach)",
+      spearman: "Korelasi Spearman",
+      "mann-whitney": "Mann-Whitney U",
+      wilcoxon: "Wilcoxon berpasangan",
+      anova: "ANOVA satu arah",
+      "paired-t": "Uji t berpasangan",
+      welch: "Uji t Welch (varians beda)",
+      "anova-posthoc": "ANOVA + uji lanjutan (Bonferroni)",
     }[test] ?? test
   );
 }

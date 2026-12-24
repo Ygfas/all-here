@@ -15,7 +15,7 @@ function judulSpec(spec) {
   return "";
 }
 
-export default function TanyaBox({ projectId, dataset }) {
+export default function TanyaBox({ projectId, dataset, className = "" }) {
   const [q, setQ] = useState("");
   const [manual, setManual] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -69,14 +69,14 @@ export default function TanyaBox({ projectId, dataset }) {
   }
 
   return (
-    <GlassCard>
+    <GlassCard className={className}>
       <form onSubmit={tanya}>
         <label htmlFor="tanya" className="block text-base font-bold text-slate-900">
           Tanya
         </label>
         <p className="mt-1 text-sm text-slate-600">
           Tanyakan isi bahanmu, atau minta hitungan dari data yang sudah diunggah. Contoh:{" "}
-          <em>"metode apa yang dipakai paper ini?"</em> atau <em>"korelasi jam_belajar dan nilai"</em>.
+          <em>“metode apa yang dipakai paper ini?”</em> atau <em>“korelasi jam_belajar dan nilai”</em>.
         </p>
 
         <textarea

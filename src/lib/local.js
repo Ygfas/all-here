@@ -1,4 +1,5 @@
 const PROJECTS_KEY = "at:projects";
+const AKSES_KEY = "at:akses";
 const DATASET_LIMIT = 1.5 * 1024 * 1024;
 
 export const datasetKey = (projectId) => `at:dataset:${projectId}`;
@@ -24,6 +25,45 @@ export function saveProject(entry) {
 
 export function findProject(id) {
   return getProjects().find((p) => p.id === id) ?? null;
+}
+
+export function removeProject(id) {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(PROJECTS_KEY, JSON.stringify(getProjects().filter((p) => p.id !== id)));
+  localStorage.removeItem(datasetKey(id));
+}
+
+/** Token akses kolaborasi (dosen/editor) yang pernah dibuka di browser ini: {projectId: token}. */
+export function getSemuaAkses() {
+  if (typeof window === "undefined") return {};
+  try {
+    const v = JSON.parse(localStorage.getItem(AKSES_KEY) || "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getAkses(projectId) {
+  if (typeof window === "undefined") return null;
+  try {
+    const v = getSemuaAkses();
+    return typeof v[projectId] === "string" ? v[projectId] : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAkses(projectId, token) {
+  if (typeof window === "undefined") return;
+  try {
+    const v = JSON.parse(localStorage.getItem(AKSES_KEY) || "{}");
+    const next = v && typeof v === "object" ? v : {};
+    next[projectId] = token;
+    localStorage.setItem(AKSES_KEY, JSON.stringify(next));
+  } catch {
+    // abaikan quota
+  }
 }
 
 export function getDataset(projectId) {

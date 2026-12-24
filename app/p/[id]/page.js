@@ -1,25 +1,98 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { copyText, findProject, getDataset, saveProject } from "@/lib/local.js";
+import {
+  FiArrowLeft,
+  FiBarChart2,
+  FiBookOpen,
+  FiCheckSquare,
+  FiClock,
+  FiCalendar,
+  FiCopy,
+  FiCpu,
+  FiEdit2,
+  FiEdit3,
+  FiFileText,
+  FiFlag,
+  FiGrid,
+  FiHelpCircle,
+  FiLink,
+  FiList,
+  FiMessageSquare,
+  FiPrinter,
+  FiSearch,
+  FiTag,
+  FiTrash2,
+  FiType,
+  FiUsers,
+} from "react-icons/fi";
+import { copyText, findProject, getAkses, getDataset, removeProject, saveAkses, saveDataset, saveProject } from "@/lib/local.js";
+import { cariProyek } from "@/lib/cari.js";
+import { ringkasChecklist } from "@/lib/checklist.js";
+import { progresOutline } from "@/lib/alur.js";
+import { ringkasKomentar } from "@/lib/kolab.js";
 import TanyaBox from "@/components/TanyaBox.jsx";
+import BimbinganPanel from "@/components/BimbinganPanel.jsx";
 import BahanPanel from "@/components/BahanPanel.jsx";
+import ChecklistPanel from "@/components/ChecklistPanel.jsx";
+import NotesPanel from "@/components/NotesPanel.jsx";
 import DataPanel from "@/components/DataPanel.jsx";
 import TenggatPanel from "@/components/TenggatPanel.jsx";
-import { Badge, NeuButton } from "@/components/ui.jsx";
+import KutipanPanel from "@/components/KutipanPanel.jsx";
+import SidangPanel from "@/components/SidangPanel.jsx";
+import TimelinePanel from "@/components/TimelinePanel.jsx";
+import LaporanPanel from "@/components/LaporanPanel.jsx";
+import Ringkasan from "@/components/Ringkasan.jsx";
+import AlurPanel from "@/components/AlurPanel.jsx";
+import KolaborasiPanel from "@/components/KolaborasiPanel.jsx";
+import LogBox from "@/components/LogBox.jsx";
+import BackupBox from "@/components/BackupBox.jsx";
+import Pintasan from "@/components/Pintasan.jsx";
+import HasilCari from "@/components/HasilCari.jsx";
+import KorpusPanel from "@/components/KorpusPanel.jsx";
+import KodingPanel from "@/components/KodingPanel.jsx";
+import NaskahPanel from "@/components/NaskahPanel.jsx";
+import PertemuanPanel from "@/components/PertemuanPanel.jsx";
+import { Badge, NeuButton, Notice } from "@/components/ui.jsx";
 
 const HASH_KEY = /^#k=([0-9a-f]{32})$/;
+const HASH_SHARE = /^#s=([0-9a-f]{32})$/;
+const TAB_IDS = [
+  "ringkasan",
+  "bimbingan",
+  "berkas",
+  "korpus",
+  "checklist",
+  "alur",
+  "catatan",
+  "koding",
+  "naskah",
+  "data",
+  "tenggat",
+  "timeline",
+  "kutipan",
+  "laporan",
+  "sidang",
+  "kolaborasi",
+];
 
 export default function WorkspacePage() {
   const { id } = useParams();
+  const router = useRouter();
   const [project, setProject] = useState(null);
   const [editKey, setEditKey] = useState(null);
+  const [isOwner, setIsOwner] = useState(false);
+  const [dosenToken, setDosenToken] = useState(null);
+  const [shareRole, setShareRole] = useState(null);
+  const [shareLabel, setShareLabel] = useState("");
   const [dataset, setDatasetState] = useState(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [tab, setTab] = useState("ringkasan");
+  const [q, setQ] = useState("");
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
   const [titleErr, setTitleErr] = useState("");
@@ -41,26 +114,97 @@ export default function WorkspacePage() {
 
   useEffect(() => {
     let key = findProject(id)?.editKey ?? null;
+    let owner = Boolean(key);
+    const tabUrl = new URLSearchParams(window.location.search).get("tab");
+    if (tabUrl && TAB_IDS.includes(tabUrl)) setTab(tabUrl);
     if (!key) {
       const m = window.location.hash.match(HASH_KEY);
       if (m) {
         key = m[1];
-        history.replaceState(null, "", window.location.pathname);
+        owner = true;
+        history.replaceState(null, "", window.location.pathname + window.location.search);
       }
     }
     setEditKey(key);
+    setIsOwner(owner);
     setDatasetState(getDataset(id));
     load();
+    (async () => {
+      let tok = null;
+      const m2 = window.location.hash.match(HASH_SHARE);
+      if (m2) {
+        tok = m2[1];
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+      if (!tok && !owner) tok = getAkses(id);
+      if (!tok) return;
+      try {
+        const res = await fetch(`/api/shares/${tok}`);
+        if (!res.ok) return;
+        const info = await res.json();
+        if (info.projectId !== id || info.revoked || info.expired) return;
+        saveAkses(id, tok);
+        setShareLabel(info.label || "");
+        if (info.role === "dosen" && !owner) {
+          setShareRole("dosen");
+          setDosenToken(tok);
+        } else if (info.role === "editor" && !owner) {
+          setShareRole("editor");
+          setEditKey(tok);
+        }
+      } catch {
+        // abaikan; mode hanya-lihat tetap jalan
+      }
+    })();
   }, [id, load]);
 
   useEffect(() => {
-    if (project && editKey) saveProject({ id, title: project.title, editKey });
-  }, [project, editKey, id]);
+    if (project && editKey && isOwner) saveProject({ id, title: project.title, editKey });
+  }, [project, editKey, isOwner, id]);
+
+  // Menempel link #k= / #s= di address bar saat halaman sudah terbuka hanya mengubah hash (tanpa reload).
+  useEffect(() => {
+    const onHash = () => {
+      const h = window.location.hash;
+      if (HASH_KEY.test(h) || HASH_SHARE.test(h)) window.location.reload();
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  function pilihTab(next) {
+    setTab(next);
+    const url = next === "ringkasan" ? window.location.pathname : `${window.location.pathname}?tab=${next}`;
+    history.replaceState(null, "", url);
+  }
 
   async function salin(teks, label) {
     const ok = await copyText(teks);
     setNote(ok ? `${label} tersalin.` : "Gagal menyalin. Salin manual dari address bar.");
     setTimeout(() => setNote(""), 2500);
+  }
+
+  async function hapusProyek() {
+    if (!window.confirm(`Hapus proyek "${project.title}"? Semua berkas, catatan, dan riwayat di server ikut terhapus dan tidak bisa dikembalikan.`)) {
+      return;
+    }
+    setError("");
+    try {
+      const res = await fetch(`/api/projects/${id}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ editKey }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "Gagal menghapus proyek.");
+        return;
+      }
+      removeProject(id);
+      router.push("/");
+    } catch {
+      setError("Tidak bisa menghubungi server.");
+    }
   }
 
   async function simpanJudul(e) {
@@ -90,12 +234,12 @@ export default function WorkspacePage() {
   }
 
   if (!loaded) {
-    return <main className="mx-auto max-w-6xl px-4 py-16 text-sm text-slate-500">Memuat…</main>;
+    return <main className="mx-auto w-full max-w-[1600px] px-4 py-16 text-sm text-slate-500 sm:px-6 lg:px-8">Memuat…</main>;
   }
 
   if (!project) {
     return (
-      <main className="mx-auto max-w-2xl px-4 py-16">
+      <main className="mx-auto w-full max-w-2xl px-4 py-16">
         <p className="text-slate-700">{error || "Proyek tidak ditemukan."}</p>
         <Link href="/" className="mt-4 inline-block text-sm font-semibold text-indigo-600 hover:underline">
           ← Kembali ke beranda
@@ -105,14 +249,67 @@ export default function WorkspacePage() {
   }
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const revisiTerbuka = project.revisions.filter((r) => !r.done).length;
+  const tenggatAktif = project.tasks.filter((t) => !t.done && t.due_at != null).length;
+  const cek = ringkasChecklist(project.checklist);
+  const progresAlur = progresOutline(project.outline);
+  const komentar = ringkasKomentar(project.comments);
+  const labelPeranSaya = isOwner
+    ? "Pemilik"
+    : editKey
+      ? `Kolaborator${shareLabel ? ` · ${shareLabel}` : ""}`
+      : shareRole === "dosen"
+        ? `Pembimbing${shareLabel ? ` · ${shareLabel}` : ""}`
+        : "Hanya lihat";
+  const tabs = [
+    { id: "ringkasan", label: "Ringkasan", icon: FiGrid },
+    { id: "bimbingan", label: "Bimbingan", icon: FiMessageSquare, info: revisiTerbuka || null },
+    { id: "berkas", label: "Berkas", icon: FiFileText, info: project.documents.length || null },
+    { id: "korpus", label: "Korpus", icon: FiLink, info: (project.korpus ?? []).length || null },
+    { id: "checklist", label: "Checklist", icon: FiCheckSquare, info: `${cek.selesai}/${cek.total}` },
+    { id: "alur", label: "Alur", icon: FiList, info: `${progresAlur.selesai}/${progresAlur.total}` },
+    { id: "catatan", label: "Catatan", icon: FiEdit3, info: project.notes.length || null },
+    { id: "koding", label: "Koding", icon: FiTag, info: (project.codes ?? []).length || null },
+    { id: "naskah", label: "Naskah", icon: FiType, info: project.naskah?.reduce((s, n) => s + String(n.body ?? "").trim().split(/\s+/).filter(Boolean).length, 0) || null },
+    { id: "data", label: "Data", icon: FiBarChart2 },
+    { id: "tenggat", label: "Tenggat", icon: FiClock, info: tenggatAktif || null },
+    {
+      id: "timeline",
+      label: "Timeline",
+      icon: FiFlag,
+      info: project.milestones.filter((m) => !m.done).length || null,
+    },
+    { id: "kutipan", label: "Kutipan", icon: FiBookOpen, info: project.quotes.length || null },
+    { id: "laporan", label: "Laporan", icon: FiPrinter },
+    { id: "sidang", label: "Latihan sidang", icon: FiHelpCircle },
+    { id: "kolaborasi", label: "Kolaborasi", icon: FiUsers, info: komentar.terbuka || null },
+  ];
+  const GRUP_TAB = [
+    { label: "Ringkasan", ids: ["ringkasan"] },
+    { label: "Penyusunan", ids: ["bimbingan", "berkas", "korpus", "checklist", "alur", "catatan", "koding", "naskah"] },
+    { label: "Analisis", ids: ["data", "tenggat", "timeline", "kutipan"] },
+    { label: "Akhir & kolaborasi", ids: ["laporan", "sidang", "kolaborasi"] },
+  ];
+  const petaTab = Object.fromEntries(tabs.map((t) => [t.id, t]));
+  const navItems = GRUP_TAB.flatMap((g) => [
+    { label: g.label, jenis: "label" },
+    ...g.ids.map((tid) => ({ ...petaTab[tid], jenis: "tab" })),
+  ]);
+  const mencari = q.trim().length >= 2;
 
   return (
-    <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:py-10">
-      <header className="glass flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <Link href="/" className="text-xs font-semibold text-slate-500 hover:text-slate-800">
-            ← All Three
+    <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+        <aside className="glass area-scroll p-5 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:w-64 lg:shrink-0 lg:overflow-y-auto">
+          <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition-colors hover:text-indigo-700">
+            <FiArrowLeft className="h-3.5 w-3.5" /> All Three
           </Link>
+          <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">Proyek</p>
+          {shareRole && (
+            <Link href="/dosen" className="mt-1 block text-xs font-semibold text-indigo-600 hover:underline">
+              Ruang Pembimbing
+            </Link>
+          )}
           {editingTitle ? (
             <form onSubmit={simpanJudul} className="mt-1 flex flex-wrap items-center gap-2">
               <input
@@ -121,7 +318,7 @@ export default function WorkspacePage() {
                 maxLength={120}
                 autoFocus
                 aria-label="Nama proyek"
-                className="field min-w-0 px-3 py-1.5 text-lg font-bold text-slate-900"
+                className="field min-w-0 px-3 py-1.5 text-base font-bold text-slate-900"
               />
               <NeuButton type="submit" className="!px-3 !py-1.5">
                 Simpan
@@ -136,7 +333,7 @@ export default function WorkspacePage() {
             </form>
           ) : (
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-xl font-bold text-slate-900 sm:text-2xl">{project.title}</h1>
+              <h1 className="min-w-0 break-words text-xl font-bold leading-tight tracking-tight text-slate-900">{project.title}</h1>
               {editKey && (
                 <button
                   type="button"
@@ -145,43 +342,222 @@ export default function WorkspacePage() {
                     setTitleErr("");
                     setEditingTitle(true);
                   }}
-                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline"
                 >
-                  Ubah nama
+                  <FiEdit2 className="h-3 w-3" /> Ubah nama
                 </button>
               )}
             </div>
           )}
           {titleErr && <p className="mt-1 text-xs text-red-600">{titleErr}</p>}
           <p className="mt-1 text-xs text-slate-500">
-            {project.documents.length} dokumen · {project.tasks.length} tugas
+            {project.documents.length} berkas · {project.tasks.length} tugas · {revisiTerbuka} revisi terbuka
+          </p>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Badge tone={editKey ? (isOwner ? "indigo" : "amber") : shareRole === "dosen" ? "cyan" : "slate"}>
+              {labelPeranSaya}
+            </Badge>
+            <NeuButton onClick={() => salin(`${origin}/p/${id}`, "Link bagikan")} className="!px-3 !py-1.5 text-xs">
+              <FiCopy className="mr-1 inline h-3.5 w-3.5" /> Salin link
+            </NeuButton>
+            {isOwner && (
+              <NeuButton onClick={() => salin(`${origin}/p/${id}#k=${editKey}`, "Link edit")} className="!px-3 !py-1.5 text-xs">
+                <FiCopy className="mr-1 inline h-3.5 w-3.5" /> Salin link edit
+              </NeuButton>
+            )}
+          </div>
+          {note && <Notice tone="info" className="mt-2 text-xs">{note}</Notice>}
+          {error && <Notice className="mt-2 text-xs">{error}</Notice>}
+
+          <div className="relative mt-4">
+            <FiSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Cari di proyek…"
+              aria-label="Cari di proyek"
+              className="field w-full py-1.5 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400"
+            />
+          </div>
+
+          <nav
+            aria-label="Bagian proyek"
+            className="area-scroll mt-2 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1.5 lg:overflow-visible lg:pb-0"
+          >
+            {navItems.map((t, idx) => {
+              if (t.jenis === "label") {
+                return (
+                  <p
+                    key={`label-${idx}`}
+                    className={`hidden w-full px-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:block ${
+                      idx === 0 ? "pt-1" : "pt-3"
+                    }`}
+                  >
+                    {t.label}
+                  </p>
+                );
+              }
+              const aktif = !mencari && tab === t.id;
+              const Ikon = t.icon;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    setQ("");
+                    pilihTab(t.id);
+                  }}
+                  aria-current={aktif ? "page" : undefined}
+                  className={`${aktif ? "btn-primary" : "neu-btn"} flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition lg:w-full ${
+                    aktif ? "" : "text-slate-700 hover:text-indigo-700"
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <Ikon className="h-4 w-4 shrink-0" />
+                    {t.label}
+                  </span>
+                  {t.info != null && (
+                    <span className={`chip ${aktif ? "bg-white/25 text-white" : "bg-slate-200/80 text-slate-700"}`}>
+                      {t.info}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {isOwner && (
+            <button
+              type="button"
+              onClick={hapusProyek}
+              className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-red-600 ring-1 ring-red-200 transition hover:bg-red-50"
+            >
+              <FiTrash2 className="h-3.5 w-3.5" /> Hapus proyek
+            </button>
+          )}
+        </aside>
+
+        <div className="min-w-0 flex-1 space-y-4">
+          {mencari ? (
+            <HasilCari
+              query={q.trim()}
+              hasil={cariProyek(project, q)}
+              onPilih={(tabId) => {
+                setQ("");
+                pilihTab(tabId);
+              }}
+            />
+          ) : (
+            <>
+              {tab === "ringkasan" && (
+                <div className="grid gap-4 lg:grid-cols-12">
+                  <div className="lg:col-span-7 xl:col-span-5">
+                    <Ringkasan project={project} className="h-full" />
+                  </div>
+                  <div className="lg:col-span-5 xl:col-span-4">
+                    <LogBox projectId={id} logs={project.logs} editKey={editKey} onChanged={load} className="h-full" />
+                  </div>
+                  <div className="lg:col-span-12 xl:col-span-3">
+                    <Pintasan project={project} onPilih={pilihTab} className="h-full" />
+                  </div>
+                  <div className="lg:col-span-7">
+                    <TanyaBox projectId={id} dataset={dataset} className="h-full" />
+                  </div>
+                  <div className="lg:col-span-5">
+                    <BackupBox project={project} editKey={editKey} onChanged={load} className="h-full" />
+                  </div>
+                </div>
+              )}
+              {tab === "bimbingan" && (
+                <div className="space-y-4">
+                  <BimbinganPanel
+                    projectId={id}
+                    title={project.title}
+                    revisions={project.revisions}
+                    editKey={editKey}
+                    dosenToken={dosenToken}
+                    onChanged={load}
+                  />
+                  <PertemuanPanel
+                    projectId={id}
+                    pertemuan={project.pertemuan ?? []}
+                    editKey={editKey}
+                    onChanged={load}
+                  />
+                </div>
+              )}
+              {tab === "berkas" && (
+                <BahanPanel projectId={id} documents={project.documents} editKey={editKey} onChanged={load} />
+              )}
+              {tab === "korpus" && (
+                <KorpusPanel
+                  projectId={id}
+                  korpus={project.korpus ?? []}
+                  editKey={editKey}
+                  onChanged={load}
+                  onDataset={(ds) => {
+                    setDatasetState(ds);
+                    saveDataset(id, ds);
+                    pilihTab("data");
+                  }}
+                />
+              )}
+              {tab === "checklist" && (
+                <ChecklistPanel projectId={id} checklist={project.checklist} editKey={editKey} onChanged={load} />
+              )}
+              {tab === "alur" && (
+                <AlurPanel projectId={id} outline={project.outline} admin={project.admin} editKey={editKey} onChanged={load} />
+              )}
+              {tab === "catatan" && <NotesPanel projectId={id} notes={project.notes} editKey={editKey} onChanged={load} />}
+              {tab === "koding" && (
+                <KodingPanel projectId={id} codes={project.codes ?? []} editKey={editKey} onChanged={load} />
+              )}
+              {tab === "naskah" && (
+                <NaskahPanel projectId={id} project={project} editKey={editKey} onChanged={load} />
+              )}
+              {tab === "data" && <DataPanel projectId={id} dataset={dataset} setDataset={setDatasetState} />}
+              {tab === "tenggat" && (
+                <TenggatPanel projectId={id} tasks={project.tasks} editKey={editKey} onChanged={load} />
+              )}
+              {tab === "timeline" && (
+                <TimelinePanel
+                  projectId={id}
+                  milestones={project.milestones}
+                  documents={project.documents}
+                  editKey={editKey}
+                  onChanged={load}
+                />
+              )}
+              {tab === "kutipan" && (
+                <KutipanPanel projectId={id} quotes={project.quotes} editKey={editKey} onChanged={load} />
+              )}
+              {tab === "laporan" && <LaporanPanel project={project} />}
+              {tab === "sidang" && <SidangPanel projectId={id} hasPdf={project.documents.some((d) => d.chunks > 0)} />}
+              {tab === "kolaborasi" && (
+                <KolaborasiPanel
+                  projectId={id}
+                  comments={project.comments}
+                  activity={project.activity}
+                  editKey={editKey}
+                  isOwner={isOwner}
+                  dosenToken={dosenToken}
+                  shareRole={shareRole}
+                  shareLabel={shareLabel}
+                  onChanged={load}
+                />
+              )}
+            </>
+          )}
+
+          <p className="no-print px-1 pt-2 text-xs leading-relaxed text-slate-500">
+            Tanpa akun. Link bagikan membuka mode baca untuk siapa pun yang memegangnya. Link edit memindahkan hak edit
+            pemilik; link pembimbing (tab Kolaborasi) bisa membaca semua dan berkomentar, link kolaborator bisa ikut
+            mengubah — keduanya bisa dicabut. Data CSV tetap di browser ini dan tidak pernah dikirim ke server.
           </p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={editKey ? "indigo" : "slate"}>{editKey ? "Pemilik" : "Hanya lihat"}</Badge>
-          <NeuButton onClick={() => salin(`${origin}/p/${id}`, "Link bagikan")}>Salin link</NeuButton>
-          {editKey && (
-            <NeuButton onClick={() => salin(`${origin}/p/${id}#k=${editKey}`, "Link edit")}>
-              Salin link edit
-            </NeuButton>
-          )}
-        </div>
-      </header>
-      {note && <p className="px-1 text-sm text-slate-600">{note}</p>}
-
-      <TanyaBox projectId={id} dataset={dataset} />
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <BahanPanel projectId={id} documents={project.documents} editKey={editKey} onChanged={load} />
-        <DataPanel projectId={id} dataset={dataset} setDataset={setDatasetState} />
-        <TenggatPanel projectId={id} tasks={project.tasks} editKey={editKey} onChanged={load} />
       </div>
-
-      <p className="px-1 pt-2 text-xs leading-relaxed text-slate-500">
-        Tanpa akun. Link bagikan membuka mode baca dan tanya untuk siapa pun yang memegangnya. Link edit memindahkan
-        hak edit ke perangkat lain yang membukanya. Data CSV tetap di browser ini dan tidak pernah dikirim ke server.
-      </p>
     </main>
   );
 }
