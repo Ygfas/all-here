@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { babKosong, langkahBerikutnya, ringkasanBimbingan, cekUrl } from "../src/lib/skripsi.js";
+import { babKosong, langkahBerikutnya, langkahBerikutnyaDetail, ringkasanBimbingan, cekUrl } from "../src/lib/skripsi.js";
 import { wib } from "../src/lib/deadline.js";
 
 const doc = (kind, extra = {}) => ({ kind, chunks: 5, ...extra });
@@ -26,6 +26,20 @@ describe("babKosong", () => {
 describe("langkahBerikutnya", () => {
   it("proyek kosong → unggah PDF", () => {
     expect(langkahBerikutnya({})).toBe("Unggah PDF bahan pertama (proposal atau Bab 1) supaya bisa ditanya.");
+  });
+
+  it("detail: tab tujuan cocok untuk tiap kondisi", () => {
+    expect(langkahBerikutnyaDetail({}).tab).toBe("berkas");
+    expect(
+      langkahBerikutnyaDetail({ revisions: [{ chapter: "bab1", note: "x", done: false }] }).tab,
+    ).toBe("bimbingan");
+    expect(
+      langkahBerikutnyaDetail({ tasks: [{ title: "Y", due_at: 10, done: false }], documents: [doc("bab1")] }).tab,
+    ).toBe("tenggat");
+    expect(langkahBerikutnyaDetail({ documents: [doc("bab1")] }).tab).toBe("berkas");
+    expect(langkahBerikutnyaDetail({ documents: ["bab1", "bab2", "bab3", "bab4", "bab5"].map(doc) }).tab).toBe(
+      "data",
+    );
   });
 
   it("revisi terbuka menang", () => {

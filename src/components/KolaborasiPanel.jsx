@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { copyText } from "@/lib/local.js";
 import { TARGETS, labelPeran, labelTarget, linkAkses, ringkasKomentar } from "@/lib/kolab.js";
 import { Badge, GlassCard, NeuButton, Notice, PanelTitle } from "./ui.jsx";
+import { toast, useKonfirmasi } from "./umpan.jsx";
 
 const tanggal = (ms) =>
   new Date(ms).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
@@ -31,6 +32,7 @@ export default function KolaborasiPanel({
   const [masaHari, setMasaHari] = useState("0");
   const [labelShare, setLabelShare] = useState("");
   const [linkBaru, setLinkBaru] = useState(null);
+  const { konfirmasi, dialog } = useKonfirmasi();
 
   const kunciKomentar = editKey ?? dosenToken;
   const bisaKomentar = Boolean(kunciKomentar);
@@ -105,9 +107,23 @@ export default function KolaborasiPanel({
   }
 
   async function hapusKomentar(c) {
-    if (!window.confirm("Hapus komentar ini?")) return;
+    if (!(await konfirmasi("Komentar ini akan dihapus dari diskusi.", { judul: "Hapus komentar?", label: "Hapus" }))) return;
     const data = await minta(`/api/comments/${c.id}`, "DELETE", { editKey });
-    if (data) await onChanged();
+    if (data) {
+      toast("Komentar dihapus.", {
+        aksi: "Urungkan",
+        onAksi: async () => {
+          const ulang = await minta(`/api/projects/${projectId}/comments`, "POST", {
+            editKey: editKey ?? undefined,
+            shareToken: dosenToken ?? undefined,
+            target: c.target,
+            body: c.body,
+          });
+          if (ulang) await onChanged();
+        },
+      });
+      await onChanged();
+    }
   }
 
   async function buatShare(e) {
@@ -143,9 +159,16 @@ export default function KolaborasiPanel({
   }
 
   async function hapusShare(s) {
-    if (!window.confirm(`Hapus link akses untuk "${s.label || labelPeran(s.role)}"? Pemilik link tidak bisa membuka lagi.`)) return;
+    if (
+      !(await konfirmasi("Pemilik link tidak bisa membuka lagi.", {
+        judul: `Hapus link akses untuk “${s.label || labelPeran(s.role)}”?`,
+        label: "Hapus",
+      }))
+    )
+      return;
     const data = await minta(`/api/shares/${s.token}`, "DELETE", { editKey });
     if (data) {
+      toast("Link akses dihapus.");
       await muatShares();
       await onChanged();
     }
@@ -418,6 +441,7 @@ export default function KolaborasiPanel({
           )}
         </section>
       </div>
+      {dialog}
     </GlassCard>
   );
 }

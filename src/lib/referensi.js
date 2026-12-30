@@ -131,3 +131,93 @@ export function saringReferensiBaru(items = [], quotes = []) {
   }
   return out;
 }
+
+const tanpaTag = (s) => String(s ?? "").replace(/<[^>]+>/g, " ");
+
+function penulisGabung(authors) {
+  const list = (Array.isArray(authors) ? authors : []).map((a) => potong(tanpaTag(a), 80)).filter(Boolean);
+  if (!list.length) return "";
+  if (list.length === 1) return potong(list[0], 120);
+  return potong(`${list.slice(0, 2).join(", ")} dkk.`, 120);
+}
+
+/** Satu hasil OpenAlex → bentuk referensi {author, year, title, source, page, url}. */
+export function petakanOpenAlex(work) {
+  if (!work || typeof work !== "object") return null;
+  const authors = (work.authorships ?? []).map((x) => x?.author?.display_name).filter(Boolean);
+  const sumber = work.primary_location?.source?.display_name || work.host_venue?.display_name || work.type || "";
+  const doi = typeof work.doi === "string" ? work.doi : "";
+  const id = typeof work.id === "string" && work.id.startsWith("https://openalex.org/") ? work.id : "";
+  return rapikan({
+    author: penulisGabung(authors),
+    year: work.publication_year ?? work.publication_date,
+    title: tanpaTag(work.title || work.display_name),
+    source: tanpaTag(sumber),
+    page: "",
+    url: doi ? "" : id,
+    doi,
+  });
+}
+
+/** Satu item Crossref → bentuk referensi yang sama. */
+export function petakanCrossref(item) {
+  if (!item || typeof item !== "object") return null;
+  const authors = (item.author ?? [])
+    .map((a) => [a?.given, a?.family].filter(Boolean).join(" ").trim())
+    .filter(Boolean);
+  const judul = Array.isArray(item.title) ? item.title[0] : item.title;
+  const tahun =
+    item.issued?.["date-parts"]?.[0]?.[0] ??
+    item.published?.["date-parts"]?.[0]?.[0] ??
+    item.created?.["date-parts"]?.[0]?.[0];
+  const sumber = Array.isArray(item["container-title"]) ? item["container-title"][0] : item["container-title"] || item.publisher || "";
+  return rapikan({
+    author: penulisGabung(authors),
+    year: tahun,
+    title: tanpaTag(judul),
+    source: tanpaTag(sumber),
+    page: "",
+    url: item.DOI ? "" : item.URL || "",
+    doi: item.DOI || "",
+  });
+}
+
+/**
+ * Cari referensi akademik publik: OpenAlex dulu, fallback Crossref bila kosong/gagal.
+ * Tidak butuh API key; mengembalikan {sumber, hasil} atau {error}.
+ */
+export async function cariReferensi(q, { limit = 6, fetchImpl = fetch } = {}) {
+  const kata = potong(q, 120);
+  if (kata.length < 2) return { error: "Kata kunci minimal 2 karakter." };
+  const n = Math.max(1, Math.min(10, Number(limit) || 6));
+  const mailto = "all-three@example.com";
+  const ambil = async (url) => {
+    const res = await fetchImpl(url, {
+      headers: { Accept: "application/json", "User-Agent": "all-three/0.1" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  };
+
+  let hasil = [];
+  try {
+    const data = await ambil(
+      `https://api.openalex.org/works?search=${encodeURIComponent(kata)}&per-page=${n}&mailto=${mailto}`,
+    );
+    hasil = (data?.results ?? []).map(petakanOpenAlex).filter(Boolean);
+    if (hasil.length) return { sumber: "openalex", hasil: saringReferensiBaru(hasil, []).slice(0, n) };
+  } catch {
+    /* coba fallback */
+  }
+
+  try {
+    const data = await ambil(
+      `https://api.crossref.org/works?query=${encodeURIComponent(kata)}&rows=${n}&mailto=${mailto}`,
+    );
+    hasil = (data?.message?.items ?? []).map(petakanCrossref).filter(Boolean);
+    return { sumber: "crossref", hasil: saringReferensiBaru(hasil, []).slice(0, n) };
+  } catch {
+    return { error: "Layanan referensi (OpenAlex/Crossref) tidak merespons. Coba lagi nanti." };
+  }
+}

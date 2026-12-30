@@ -8,6 +8,8 @@ import { rapikanData } from "@/lib/clean.js";
 import { runSpec } from "@/lib/run.js";
 import { saveDataset } from "@/lib/local.js";
 import HasilUji from "./HasilUji.jsx";
+import PilihUji from "./PilihUji.jsx";
+import { toast } from "./umpan.jsx";
 import { GlassCard, Notice, NeuButton, PanelTitle, PrimaryButton } from "./ui.jsx";
 
 const TESTS = [
@@ -107,7 +109,8 @@ export default function DataPanel({ projectId, dataset, setDataset }) {
     const ok = saveDataset(projectId, calon);
     if (!ok) setCatatan("Dataset bersih di atas 1,5 MB, jadi hanya disimpan di memori.");
     setCalon(null);
-    setLaporan(null);
+    setHasil(null);
+    toast("Pembersihan diterapkan — lanjut pilih uji di bawah atau unduh CSV.");
   }
 
   function batalkanRapi() {
@@ -121,6 +124,9 @@ export default function DataPanel({ projectId, dataset, setDataset }) {
     saveDataset(projectId, asli);
     setAsli(null);
     setHasil(null);
+    setCalon(null);
+    setLaporan(null);
+    toast("Data asli dikembalikan.");
   }
 
   function unduhCsv() {
@@ -364,6 +370,15 @@ export default function DataPanel({ projectId, dataset, setDataset }) {
                 ))}
               </select>
             </label>
+
+            <details className="neu p-3">
+              <summary className="cursor-pointer text-sm font-semibold text-slate-800">
+                Bingung pilih uji? Bantu saya
+              </summary>
+              <div className="mt-3">
+                <PilihUji onPilih={gantiUji} />
+              </div>
+            </details>
 
             {(uji === "pearson" || uji === "regresi" || uji === "spearman" || uji === "wilcoxon" || uji === "paired-t") && (
               <div className="grid grid-cols-2 gap-2">

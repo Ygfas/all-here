@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ambilTeksTweet, decodeEntitas, deteksiSource, rapikanKorpusItem } from "../src/lib/tautan.js";
+import { ambilTeksTweet, decodeEntitas, deteksiSource, parseTiktokHtml, rapikanKorpusItem } from "../src/lib/tautan.js";
 
 describe("deteksiSource", () => {
   it("YouTube: watch, youtu.be, shorts, live, embed", () => {
@@ -46,6 +46,32 @@ describe("teks tweet & entitas", () => {
   });
 });
 
+describe("parseTiktokHtml", () => {
+  const buat = (item) =>
+    `<html><body><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify({
+      __DEFAULT_SCOPE__: { "webapp.video-detail": { itemInfo: { itemStruct: item } } },
+    })}</script></body></html>`;
+
+  it("mengambil caption, penulis, dan judul dari itemStruct", () => {
+    const h = parseTiktokHtml(
+      buat({ desc: "Cara membuat skripsi cepat #tips", author: { uniqueId: "tiktok", nickname: "TikTok" } }),
+    );
+    expect(h).toEqual({ title: "Cara membuat skripsi cepat #tips", author: "TikTok", body: "Cara membuat skripsi cepat #tips" });
+  });
+
+  it("fallback author uniqueId & judul dari uniqueId bila desc kosong", () => {
+    const h = parseTiktokHtml(buat({ desc: "", author: { uniqueId: "kampus_id" } }));
+    expect(h).toEqual({ title: "TikTok @kampus_id", author: "kampus_id", body: "" });
+  });
+
+  it("null untuk HTML tanpa script / JSON rusak / tanpa itemStruct", () => {
+    expect(parseTiktokHtml("<html></html>")).toBeNull();
+    expect(parseTiktokHtml('<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{rusak</script>')).toBeNull();
+    expect(parseTiktokHtml(buat(null))).toBeNull();
+    expect(parseTiktokHtml(null)).toBeNull();
+  });
+});
+
 describe("rapikanKorpusItem", () => {
   it("valid → sumber terdeteksi, field opsional di-trim", () => {
     expect(
@@ -66,6 +92,7 @@ describe("rapikanKorpusItem", () => {
 
   it("source manual boleh untuk url http(s) apa pun; source asing → pakai deteksi", () => {
     expect(rapikanKorpusItem({ url: "https://contoh.id/a", source: "manual" }).source).toBe("manual");
+    expect(rapikanKorpusItem({ url: "https://contoh.id/a", source: "web" }).source).toBe("web");
     expect(rapikanKorpusItem({ url: "https://x.com/jack/status/20", source: "asing" }).source).toBe("x");
     expect(rapikanKorpusItem({ url: "https://contoh.id/a" }).error).toMatch(/YouTube/);
   });

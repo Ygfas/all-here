@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { KINDS, STATUSES } from "@/lib/skripsi.js";
 import { Badge, GlassCard, NeuButton, Notice, PanelTitle } from "./ui.jsx";
+import { toast, useKonfirmasi } from "./umpan.jsx";
 
 const MAX_BYTES = 12 * 1024 * 1024;
 const TONE_STATUS = { draf: "slate", revisi: "amber", final: "green" };
@@ -18,6 +19,7 @@ export default function BahanPanel({ projectId, documents, editKey, onChanged })
   const [catat, setCatat] = useState(CATAT_KOSONG);
   const [catatBusy, setCatatBusy] = useState(false);
   const inputRef = useRef(null);
+  const { konfirmasi, dialog } = useKonfirmasi();
 
   async function unggah(e) {
     const file = e.target.files?.[0];
@@ -110,7 +112,7 @@ export default function BahanPanel({ projectId, documents, editKey, onChanged })
   }
 
   async function hapus(doc) {
-    if (!window.confirm(`Hapus "${doc.title}" dari proyek ini?`)) return;
+    if (!(await konfirmasi(`Berkas dan teks hasil ekstraksinya akan dihapus.`, { judul: `Hapus “${doc.title}”?`, label: "Hapus" }))) return;
     setErr("");
     setHapusBusy(doc.id);
     try {
@@ -124,6 +126,7 @@ export default function BahanPanel({ projectId, documents, editKey, onChanged })
         setErr(data.error || "Gagal menghapus dokumen.");
         return;
       }
+      toast("Berkas dihapus.");
       await onChanged();
     } catch {
       setErr("Tidak bisa menghubungi server.");
@@ -328,6 +331,7 @@ export default function BahanPanel({ projectId, documents, editKey, onChanged })
           Tanya lewat kotak di atas. Jawaban menyebut nama dokumen dan halamannya. <Badge tone="cyan">tanpa API key</Badge>
         </p>
       )}
+      {dialog}
     </GlassCard>
   );
 }

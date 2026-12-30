@@ -1,7 +1,7 @@
 {
   "name": "all-three",
   "version": "0.1.0",
-  "description": "Lokal-first thesis workspace for Indonesian students: PDF Q&A, browser-side statistics, qualitative coding, manuscript & citations, supervisor collaboration \u2014 no account required.",
+  "description": "Lokal-first thesis workspace for Indonesian students: PDF Q&A, browser-side statistics, qualitative coding, manuscript & citations, supervisor collaboration — no account required.",
   "license": "MIT",
   "keywords": [
     "skripsi",
@@ -30,7 +30,9 @@
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
     "@neondatabase/serverless": "^1.2.2",
+    "docx": "^9.21.0",
     "jstat": "^1.9.6",
+    "mammoth": "^1.13.1",
     "next": "16.5.3",
     "papaparse": "^5.7.2",
     "pdfjs-dist": "^6.5.438",

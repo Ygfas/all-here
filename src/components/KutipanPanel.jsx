@@ -6,6 +6,7 @@ import { CHAPTERS } from "@/lib/skripsi.js";
 import { parseReferensi, saringReferensiBaru } from "@/lib/referensi.js";
 import { copyText } from "@/lib/local.js";
 import { Badge, GlassCard, NeuButton, Notice, PanelTitle } from "./ui.jsx";
+import { toast, useKonfirmasi } from "./umpan.jsx";
 
 const KOSONG = { text: "", author: "", year: "", title: "", page: "", source: "", url: "", chapter: "umum" };
 
@@ -20,11 +21,17 @@ export default function KutipanPanel({ projectId, quotes, editKey, onChanged }) 
   const [babFilter, setBabFilter] = useState("semua");
   const [doi, setDoi] = useState("");
   const [doiBusy, setDoiBusy] = useState(false);
+  const [cariQ, setCariQ] = useState("");
+  const [cariBusy, setCariBusy] = useState(false);
+  const [cariHasil, setCariHasil] = useState([]);
+  const [cariSumber, setCariSumber] = useState("");
+  const [tambahIdx, setTambahIdx] = useState(-1);
   const [sitasi, setSitasi] = useState(null);
   const [sitasiErr, setSitasiErr] = useState("");
   const [sitasiBusy, setSitasiBusy] = useState(false);
   const [imporTeks, setImporTeks] = useState("");
   const [imporBusy, setImporBusy] = useState(false);
+  const { konfirmasi, dialog } = useKonfirmasi();
 
   const tampil = babFilter === "semua" ? quotes : quotes.filter((q) => (q.chapter ?? "umum") === babFilter);
 
@@ -56,7 +63,7 @@ export default function KutipanPanel({ projectId, quotes, editKey, onChanged }) 
   }
 
   async function hapus(q) {
-    if (!window.confirm("Hapus kutipan ini dari proyek?")) return;
+    if (!(await konfirmasi("Kutipan ini akan dihapus dari proyek.", { judul: "Hapus kutipan?", label: "Hapus" }))) return;
     setErr("");
     setHapusBusy(q.id);
     try {
@@ -70,6 +77,32 @@ export default function KutipanPanel({ projectId, quotes, editKey, onChanged }) 
         setErr(data.error || "Gagal menghapus kutipan.");
         return;
       }
+      toast("Kutipan dihapus.", {
+        aksi: "Urungkan",
+        onAksi: async () => {
+          const ulang = await fetch(`/api/projects/${projectId}/quotes`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              editKey,
+              text: q.text,
+              author: q.author,
+              year: q.year,
+              title: q.title,
+              source: q.source ?? "",
+              page: q.page ?? "",
+              url: q.url ?? "",
+              chapter: q.chapter ?? "umum",
+              referensi: !q.text,
+            }),
+          });
+          if (!ulang.ok) {
+            setErr("Gagal mengurungkan hapus kutipan.");
+            return;
+          }
+          await onChanged();
+        },
+      });
       await onChanged();
     } catch {
       setErr("Tidak bisa menghubungi server.");
@@ -176,6 +209,64 @@ export default function KutipanPanel({ projectId, quotes, editKey, onChanged }) 
     }
   }
 
+  async function cariReferensiOnline() {
+    setErr("");
+    setNote("");
+    const q = cariQ.trim();
+    if (q.length < 2) {
+      setErr("Kata kunci minimal 2 karakter.");
+      return;
+    }
+    setCariBusy(true);
+    setCariHasil([]);
+    setCariSumber("");
+    try {
+      const res = await fetch(`/api/referensi/cari?q=${encodeURIComponent(q)}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(data.error || "Gagal mencari referensi.");
+        return;
+      }
+      const hasil = Array.isArray(data.hasil) ? data.hasil : [];
+      setCariSumber(data.sumber || "");
+      setCariHasil(hasil);
+      if (!hasil.length) setNote("Tidak ada referensi yang cocok. Coba kata kunci lain.");
+    } catch {
+      setErr("Tidak bisa menghubungi server.");
+    } finally {
+      setCariBusy(false);
+    }
+  }
+
+  async function tambahHasilCari(item, idx) {
+    setErr("");
+    setNote("");
+    if (!saringReferensiBaru([item], quotes).length) {
+      setNote("Referensi ini sudah ada di daftar pustaka.");
+      return;
+    }
+    setTambahIdx(idx);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/quotes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ editKey, referensi: true, text: "", ...item }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(data.error || "Gagal menyimpan referensi.");
+        return;
+      }
+      setCariHasil((prev) => prev.filter((_, i) => i !== idx));
+      setNote(`Referensi ditambahkan: ${item.author} (${item.year}).`);
+      await onChanged();
+    } catch {
+      setErr("Tidak bisa menghubungi server.");
+    } finally {
+      setTambahIdx(-1);
+    }
+  }
+
   async function imporReferensi() {
     setErr("");
     setNote("");
@@ -230,7 +321,7 @@ export default function KutipanPanel({ projectId, quotes, editKey, onChanged }) 
 
   return (
     <GlassCard className="lg:col-span-2">
-      <PanelTitle hint="Simpan kutipan penting dari buku, jurnal, atau PDF. Tandai babnya, susun daftar pustaka APA/Chicago/IEEE, salin sitasi dalam teks, atau impor referensi dari BibTeX/RIS dan DOI.">
+      <PanelTitle hint="Simpan kutipan penting dari buku, jurnal, atau PDF. Tandai babnya, susun daftar pustaka APA/Chicago/IEEE, salin sitasi dalam teks, impor referensi dari BibTeX/RIS dan DOI, atau cari referensi akademik (OpenAlex/Crossref) langsung dari kata kunci.">
         Kutipan
       </PanelTitle>
 
@@ -355,6 +446,54 @@ export default function KutipanPanel({ projectId, quotes, editKey, onChanged }) 
             <NeuButton onClick={ambilDoi} disabled={doiBusy || !doi.trim()}>
               {doiBusy ? "Mengambil…" : "Ambil dari DOI"}
             </NeuButton>
+          </div>
+          <div className="mt-4 border-t border-white/60 pt-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Cari referensi akademik (OpenAlex + Crossref)
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input
+                value={cariQ}
+                onChange={(e) => setCariQ(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    cariReferensiOnline();
+                  }
+                }}
+                maxLength={120}
+                placeholder="Kata kunci, mis. pengaruh jam belajar terhadap nilai"
+                aria-label="Kata kunci referensi"
+                className="field min-w-0 flex-1 px-3 py-1.5 text-sm text-slate-800 placeholder:text-slate-400"
+              />
+              <NeuButton onClick={cariReferensiOnline} disabled={cariBusy || cariQ.trim().length < 2}>
+                {cariBusy ? "Mencari…" : "Cari referensi"}
+              </NeuButton>
+            </div>
+            {cariHasil.length > 0 && (
+              <ul className="mt-2 space-y-2">
+                {cariHasil.map((r, idx) => (
+                  <li key={`${r.title}-${r.year}-${idx}`} className="neu flex flex-wrap items-start justify-between gap-2 p-3 text-xs">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-slate-800">{r.title}</p>
+                      <p className="mt-0.5 text-slate-500">
+                        {r.author} · {r.year}
+                        {r.source ? ` · ${r.source}` : ""}
+                        {cariSumber ? ` · ${cariSumber}` : ""}
+                      </p>
+                      {r.url && (
+                        <a href={r.url} target="_blank" rel="noreferrer" className="break-all text-indigo-600 underline">
+                          {r.url}
+                        </a>
+                      )}
+                    </div>
+                    <NeuButton onClick={() => tambahHasilCari(r, idx)} disabled={tambahIdx === idx}>
+                      {tambahIdx === idx ? "Menyimpan…" : "Tambah"}
+                    </NeuButton>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       )}
@@ -540,6 +679,7 @@ export default function KutipanPanel({ projectId, quotes, editKey, onChanged }) 
           </div>
         )}
       </div>
+      {dialog}
     </GlassCard>
   );
 }

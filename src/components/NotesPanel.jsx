@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { kunciJudul, parseTautan, petaCatatan } from "@/lib/catatan.js";
 import { Badge, GlassCard, NeuButton, Notice, PanelTitle } from "./ui.jsx";
+import { toast, useKonfirmasi } from "./umpan.jsx";
 
 const KOSONG = { title: "", body: "" };
 
@@ -89,6 +90,7 @@ export default function NotesPanel({ projectId, notes = [], editKey, onChanged }
   const [draft, setDraft] = useState(KOSONG);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const { konfirmasi, dialog } = useKonfirmasi();
 
   const peta = petaCatatan(notes);
   const aktif = notes.find((n) => n.id === aktifId) ?? null;
@@ -153,7 +155,7 @@ export default function NotesPanel({ projectId, notes = [], editKey, onChanged }
   }
 
   async function hapus(n) {
-    if (!window.confirm(`Hapus catatan "${n.title}"?`)) return;
+    if (!(await konfirmasi("Isi catatan ikut terhapus.", { judul: `Hapus catatan “${n.title}”?`, label: "Hapus" }))) return;
     setErr("");
     setBusy(true);
     try {
@@ -169,6 +171,21 @@ export default function NotesPanel({ projectId, notes = [], editKey, onChanged }
       }
       setAktifId(null);
       setMode("view");
+      toast("Catatan dihapus.", {
+        aksi: "Urungkan",
+        onAksi: async () => {
+          const ulang = await fetch(`/api/projects/${projectId}/notes`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ editKey, title: n.title, body: n.body ?? "" }),
+          });
+          if (!ulang.ok) {
+            setErr("Gagal mengurungkan hapus catatan.");
+            return;
+          }
+          await onChanged();
+        },
+      });
       await onChanged();
     } catch {
       setErr("Tidak bisa menghubungi server.");
@@ -442,6 +459,7 @@ export default function NotesPanel({ projectId, notes = [], editKey, onChanged }
           </div>
         )}
       </div>
+      {dialog}
     </GlassCard>
   );
 }

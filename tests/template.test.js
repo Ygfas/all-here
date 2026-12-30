@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { templateSkripsi, templateProyek, idTemplate, TEMPLATES } from "../src/lib/template.js";
+import { templateSkripsi, templateProyek, idTemplate, infoTemplate, TEMPLATES } from "../src/lib/template.js";
 import { TOTAL_OUTLINE } from "../src/lib/alur.js";
 
 const HARI = 86400000;
@@ -31,10 +31,13 @@ describe("templateProyek & idTemplate", () => {
     expect(idTemplate("skripsi")).toBe("kuantitatif");
     expect(idTemplate("kualitatif")).toBe("kualitatif");
     expect(idTemplate("makalah")).toBe("makalah");
+    expect(idTemplate("mixed")).toBe("mixed");
+    expect(idTemplate("rnd")).toBe("rnd");
+    expect(idTemplate("magang")).toBe("magang");
     expect(idTemplate("")).toBeNull();
     expect(idTemplate(undefined)).toBeNull();
     expect(idTemplate("entah")).toBeUndefined();
-    expect(TEMPLATES).toEqual(["kuantitatif", "kualitatif", "makalah"]);
+    expect(TEMPLATES).toEqual(["kuantitatif", "kualitatif", "mixed", "rnd", "magang", "makalah"]);
   });
 
   it("kualitatif: bab 3 kualitatif (4 subbab) + catatan pedoman wawancara", () => {
@@ -60,5 +63,41 @@ describe("templateProyek & idTemplate", () => {
   it("id tak dikenal → null; alias skripsi = kuantitatif", () => {
     expect(templateProyek("entah")).toBeNull();
     expect(templateProyek("skripsi", 1700000000000)).toEqual(templateSkripsi(1700000000000));
+  });
+
+  it("template lintas jurusan: mixed, rnd, magang punya isi berbeda", () => {
+    const now = 1700000000000;
+    const mixed = templateProyek("mixed", now);
+    expect(mixed.outline.filter((o) => o.chapter === "bab3")).toHaveLength(5);
+    expect(mixed.outline.filter((o) => o.chapter === "bab4")).toHaveLength(4);
+    expect(mixed.admin).toHaveLength(6);
+    expect(mixed.notes.map((n) => n.title)).toContain("Pedoman Wawancara");
+
+    const rnd = templateProyek("rnd", now);
+    expect(rnd.outline.map((o) => o.title).join(" | ")).toMatch(/validasi ahli/i);
+    expect(rnd.notes.map((n) => n.title)).toContain("Catatan Validasi Ahli");
+    expect(rnd.milestones).toHaveLength(4);
+
+    const magang = templateProyek("magang", now);
+    expect(magang.outline.map((o) => o.title).join(" | ")).toMatch(/profil instansi/i);
+    expect(magang.admin).toHaveLength(6);
+    expect(magang.admin[0].title).toMatch(/panduan magang/i);
+    expect(magang.notes.map((n) => n.title)).toContain("Log Harian Magang");
+    expect(magang.tasks).toHaveLength(5);
+  });
+
+  it("infoTemplate: metadata + pratinjau bab & catatan; alias & id asing", () => {
+    const info = infoTemplate("magang");
+    expect(info.label).toMatch(/magang/i);
+    expect(info.untuk).toMatch(/Vokasi/i);
+    expect(info.bab.map((b) => b.chapter)).toEqual(["bab1", "bab2", "bab3", "bab4", "bab5"]);
+    expect(info.outline).toBe(14);
+    expect(info.admin).toBe(6);
+    expect(info.catatan).toContain("Log Harian Magang");
+    expect(infoTemplate("skripsi").id).toBe("kuantitatif");
+    expect(infoTemplate("makalah").bab).toHaveLength(3);
+    expect(infoTemplate("makalah").admin).toBe(0);
+    expect(infoTemplate("entah")).toBeNull();
+    expect(infoTemplate("")).toBeNull();
   });
 });

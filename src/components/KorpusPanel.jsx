@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FiExternalLink, FiLink, FiMessageSquare, FiRefreshCw, FiSave, FiTable, FiTrash2 } from "react-icons/fi";
+import { FiExternalLink, FiLink, FiMessageSquare, FiRefreshCw, FiSave, FiSearch, FiTable, FiTrash2 } from "react-icons/fi";
 import { SOURCES } from "@/lib/tautan.js";
 import { Badge, GlassCard, NeuButton, Notice, PanelTitle, PrimaryButton } from "./ui.jsx";
+import { toast, useKonfirmasi } from "./umpan.jsx";
 
 const NADA = { youtube: "red", tiktok: "slate", x: "cyan", manual: "green", web: "indigo" };
 
@@ -13,14 +14,71 @@ export default function KorpusPanel({ projectId, korpus, editKey, onChanged, onD
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
   const [komentarBusy, setKomentarBusy] = useState("");
+  const [ytQ, setYtQ] = useState("");
+  const [ytBusy, setYtBusy] = useState(false);
+  const [ytHasil, setYtHasil] = useState([]);
+  const [ytTambah, setYtTambah] = useState("");
   const [gagal, setGagal] = useState([]);
   const [drafts, setDrafts] = useState({});
+  const { konfirmasi, dialog } = useKonfirmasi();
 
   useEffect(() => {
     const next = {};
     for (const k of korpus) next[k.id] = k.body ?? "";
     setDrafts(next);
   }, [korpus]);
+
+  async function cariVideoYoutube() {
+    setErr("");
+    setNote("");
+    const q = ytQ.trim();
+    if (q.length < 2) {
+      setErr("Kata kunci YouTube minimal 2 karakter.");
+      return;
+    }
+    setYtBusy(true);
+    setYtHasil([]);
+    try {
+      const res = await fetch(`/api/youtube/cari?q=${encodeURIComponent(q)}&limit=6`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(data.error || "Gagal mencari video YouTube.");
+        return;
+      }
+      const hasil = Array.isArray(data.hasil) ? data.hasil : [];
+      setYtHasil(hasil);
+      if (!hasil.length) setNote("Tidak ada video yang cocok. Coba kata kunci lain.");
+    } catch {
+      setErr("Tidak bisa menghubungi server.");
+    } finally {
+      setYtBusy(false);
+    }
+  }
+
+  async function tambahVideoYoutube(v) {
+    setErr("");
+    setNote("");
+    setYtTambah(v.videoId);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/korpus/ambil`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ editKey, urls: [v.url] }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(data.gagal?.[0]?.alasan || data.error || "Gagal menambahkan video ke korpus.");
+        return;
+      }
+      setYtHasil((prev) => prev.filter((x) => x.videoId !== v.videoId));
+      setNote(`Video ditambahkan ke korpus: ${v.title}`);
+      await onChanged();
+    } catch {
+      setErr("Tidak bisa menghubungi server.");
+    } finally {
+      setYtTambah("");
+    }
+  }
 
   async function ambil() {
     setErr("");
@@ -31,7 +89,7 @@ export default function KorpusPanel({ projectId, korpus, editKey, onChanged, onD
       .map((s) => s.trim())
       .filter(Boolean);
     if (!daftar.length) {
-      setErr("Tempel minimal satu tautan YouTube, TikTok, atau X.");
+      setErr("Tempel minimal satu tautan YouTube, TikTok, X, atau artikel web.");
       return;
     }
     if (daftar.length > 10) {
@@ -112,7 +170,7 @@ export default function KorpusPanel({ projectId, korpus, editKey, onChanged, onD
   }
 
   async function hapus(k) {
-    if (!window.confirm("Hapus item korpus ini?")) return;
+    if (!(await konfirmasi("Teks dan metadata item korpus ini akan dihapus.", { judul: "Hapus item korpus?", label: "Hapus" }))) return;
     setErr("");
     setNote("");
     setBusy(k.id);
@@ -127,6 +185,24 @@ export default function KorpusPanel({ projectId, korpus, editKey, onChanged, onD
         setErr(data.error || "Gagal menghapus item korpus.");
         return;
       }
+      toast("Item korpus dihapus.", {
+        aksi: "Urungkan",
+        onAksi: async () => {
+          const ulang = await fetch(`/api/projects/${projectId}/korpus`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              editKey,
+              items: [{ url: k.url, source: k.source, author: k.author ?? "", title: k.title ?? "", body: k.body ?? "" }],
+            }),
+          });
+          if (!ulang.ok) {
+            setErr("Gagal mengurungkan hapus item korpus.");
+            return;
+          }
+          await onChanged();
+        },
+      });
       await onChanged();
     } catch {
       setErr("Tidak bisa menghubungi server.");
@@ -158,26 +234,76 @@ export default function KorpusPanel({ projectId, korpus, editKey, onChanged, onD
 
   return (
     <GlassCard>
-      <PanelTitle hint="Tempel tautan YouTube, TikTok, atau X (satu per baris, maks. 10). Server mengambil judul, penulis, dan teks post publik; transkrip panjang YouTube bisa ditarik lewat CLI Python di README.">
+      <PanelTitle hint="Tempel tautan YouTube, TikTok, X, atau artikel/jurnal web (satu per baris, maks. 10), atau cari video YouTube langsung di bawah (tanpa API key). Server mengambil judul, penulis, caption/teks post, dan isi artikel HTML; halaman lokal/privat ditolak. Transkrip panjang YouTube bisa ditarik lewat CLI Python di README.">
         <span className="inline-flex items-center gap-2">
           <FiLink className="h-4 w-4 text-indigo-600" /> Korpus
         </span>
       </PanelTitle>
 
       {editKey ? (
-        <div className="space-y-2">
-          <textarea
-            value={urls}
-            onChange={(e) => setUrls(e.target.value)}
-            rows={3}
-            placeholder={"https://youtu.be/...\nhttps://x.com/user/status/...\nhttps://www.tiktok.com/@user/video/..."}
-            aria-label="Tautan korpus"
-            className="field w-full resize-y px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400"
-          />
-          <NeuButton onClick={ambil} disabled={busy === "ambil"}>
-            <FiRefreshCw className="mr-1 inline h-3.5 w-3.5" />
-            {busy === "ambil" ? "Mengambil…" : "Ambil teks"}
-          </NeuButton>
+        <div className="space-y-3">
+          <div className="space-y-2">
+            <textarea
+              value={urls}
+              onChange={(e) => setUrls(e.target.value)}
+              rows={3}
+              placeholder={"https://youtu.be/...\nhttps://x.com/user/status/...\nhttps://www.tiktok.com/@user/video/...\nhttps://contoh.id/artikel-ilmiah"}
+              aria-label="Tautan korpus"
+              className="field w-full resize-y px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400"
+            />
+            <NeuButton onClick={ambil} disabled={busy === "ambil"}>
+              <FiRefreshCw className="mr-1 inline h-3.5 w-3.5" />
+              {busy === "ambil" ? "Mengambil…" : "Ambil teks"}
+            </NeuButton>
+          </div>
+          <div className="border-t border-white/60 pt-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Cari video YouTube</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input
+                value={ytQ}
+                onChange={(e) => setYtQ(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    cariVideoYoutube();
+                  }
+                }}
+                maxLength={120}
+                placeholder="Kata kunci, mis. metode penelitian kuantitatif"
+                aria-label="Kata kunci video YouTube"
+                className="field min-w-0 flex-1 px-3 py-1.5 text-sm text-slate-800 placeholder:text-slate-400"
+              />
+              <NeuButton onClick={cariVideoYoutube} disabled={ytBusy || ytQ.trim().length < 2}>
+                <FiSearch className="mr-1 inline h-3.5 w-3.5" />
+                {ytBusy ? "Mencari…" : "Cari video"}
+              </NeuButton>
+            </div>
+            {ytHasil.length > 0 && (
+              <ul className="mt-2 space-y-2">
+                {ytHasil.map((v) => (
+                  <li key={v.videoId} className="neu flex flex-wrap items-start justify-between gap-2 p-3 text-xs">
+                    <div className="min-w-0 flex-1">
+                      <a
+                        href={v.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="break-words font-semibold text-slate-800 hover:underline"
+                      >
+                        {v.title}
+                      </a>
+                      <p className="mt-0.5 text-slate-500">
+                        {[v.author, v.durasi, v.views, v.published].filter(Boolean).join(" · ")}
+                      </p>
+                      {v.deskripsi && <p className="mt-1 text-slate-500">{v.deskripsi}</p>}
+                    </div>
+                    <NeuButton onClick={() => tambahVideoYoutube(v)} disabled={ytTambah === v.videoId}>
+                      {ytTambah === v.videoId ? "Menambah…" : "Tambah ke korpus"}
+                    </NeuButton>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       ) : (
         <p className="text-sm text-slate-600">Hanya pemilik atau kolaborator yang bisa menambah korpus.</p>
@@ -287,6 +413,7 @@ export default function KorpusPanel({ projectId, korpus, editKey, onChanged, onD
           </PrimaryButton>
         </div>
       )}
+      {dialog}
     </GlassCard>
   );
 }

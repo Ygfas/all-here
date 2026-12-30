@@ -4,12 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
+  FiAlertTriangle,
   FiArrowLeft,
   FiBarChart2,
   FiBookOpen,
   FiCheckSquare,
   FiClock,
   FiCalendar,
+  FiCompass,
   FiCopy,
   FiCpu,
   FiEdit2,
@@ -55,12 +57,16 @@ import KorpusPanel from "@/components/KorpusPanel.jsx";
 import KodingPanel from "@/components/KodingPanel.jsx";
 import NaskahPanel from "@/components/NaskahPanel.jsx";
 import PertemuanPanel from "@/components/PertemuanPanel.jsx";
+import KritisPanel from "@/components/KritisPanel.jsx";
+import PanduanPanel from "@/components/PanduanPanel.jsx";
 import { Badge, NeuButton, Notice } from "@/components/ui.jsx";
+import { useKonfirmasi } from "@/components/umpan.jsx";
 
 const HASH_KEY = /^#k=([0-9a-f]{32})$/;
 const HASH_SHARE = /^#s=([0-9a-f]{32})$/;
 const TAB_IDS = [
   "ringkasan",
+  "panduan",
   "bimbingan",
   "berkas",
   "korpus",
@@ -69,6 +75,7 @@ const TAB_IDS = [
   "catatan",
   "koding",
   "naskah",
+  "kritis",
   "data",
   "tenggat",
   "timeline",
@@ -76,6 +83,15 @@ const TAB_IDS = [
   "laporan",
   "sidang",
   "kolaborasi",
+];
+
+const GRUP = [
+  { id: "ringkasan", label: "Ringkasan", icon: FiGrid, tabs: ["ringkasan", "panduan"] },
+  { id: "bahan", label: "Bahan", icon: FiBookOpen, tabs: ["berkas", "korpus", "kutipan", "catatan"] },
+  { id: "tulis", label: "Tulis", icon: FiEdit3, tabs: ["naskah", "kritis", "koding", "alur", "checklist"] },
+  { id: "analisis", label: "Data & Waktu", icon: FiBarChart2, tabs: ["data", "tenggat", "timeline"] },
+  { id: "bimbingan", label: "Bimbingan", icon: FiMessageSquare, tabs: ["bimbingan", "kolaborasi"] },
+  { id: "laporan", label: "Laporan & Sidang", icon: FiPrinter, tabs: ["laporan", "sidang"] },
 ];
 
 export default function WorkspacePage() {
@@ -96,6 +112,9 @@ export default function WorkspacePage() {
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
   const [titleErr, setTitleErr] = useState("");
+  const [ingatTab, setIngatTab] = useState({});
+  const [onboard, setOnboard] = useState(true);
+  const { konfirmasi, dialog } = useKonfirmasi();
 
   const load = useCallback(async () => {
     try {
@@ -173,9 +192,31 @@ export default function WorkspacePage() {
   }, []);
 
   function pilihTab(next) {
+    const gLama = GRUP.find((g) => g.tabs.includes(tab));
+    const gBaru = GRUP.find((g) => g.tabs.includes(next));
+    if (gLama && gBaru && gLama.id !== gBaru.id) {
+      setIngatTab((m) => ({ ...m, [gLama.id]: tab, [gBaru.id]: next }));
+    }
     setTab(next);
     const url = next === "ringkasan" ? window.location.pathname : `${window.location.pathname}?tab=${next}`;
     history.replaceState(null, "", url);
+  }
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(`at:onboard:${id}`)) setOnboard(false);
+    } catch {
+      // localStorage tidak tersedia → onboarding tampil
+    }
+  }, [id]);
+
+  function tutupOnboarding() {
+    try {
+      localStorage.setItem(`at:onboard:${id}`, "1");
+    } catch {
+      // abaikan
+    }
+    setOnboard(false);
   }
 
   async function salin(teks, label) {
@@ -185,7 +226,12 @@ export default function WorkspacePage() {
   }
 
   async function hapusProyek() {
-    if (!window.confirm(`Hapus proyek "${project.title}"? Semua berkas, catatan, dan riwayat di server ikut terhapus dan tidak bisa dikembalikan.`)) {
+    if (
+      !(await konfirmasi("Semua berkas, catatan, dan riwayat di server ikut terhapus dan tidak bisa dikembalikan.", {
+        judul: `Hapus proyek “${project.title}”?`,
+        label: "Hapus proyek",
+      }))
+    ) {
       return;
     }
     setError("");
@@ -263,6 +309,7 @@ export default function WorkspacePage() {
         : "Hanya lihat";
   const tabs = [
     { id: "ringkasan", label: "Ringkasan", icon: FiGrid },
+    { id: "panduan", label: "Panduan", icon: FiCompass },
     { id: "bimbingan", label: "Bimbingan", icon: FiMessageSquare, info: revisiTerbuka || null },
     { id: "berkas", label: "Berkas", icon: FiFileText, info: project.documents.length || null },
     { id: "korpus", label: "Korpus", icon: FiLink, info: (project.korpus ?? []).length || null },
@@ -271,6 +318,7 @@ export default function WorkspacePage() {
     { id: "catatan", label: "Catatan", icon: FiEdit3, info: project.notes.length || null },
     { id: "koding", label: "Koding", icon: FiTag, info: (project.codes ?? []).length || null },
     { id: "naskah", label: "Naskah", icon: FiType, info: project.naskah?.reduce((s, n) => s + String(n.body ?? "").trim().split(/\s+/).filter(Boolean).length, 0) || null },
+    { id: "kritis", label: "Uji kritis", icon: FiAlertTriangle },
     { id: "data", label: "Data", icon: FiBarChart2 },
     { id: "tenggat", label: "Tenggat", icon: FiClock, info: tenggatAktif || null },
     {
@@ -284,17 +332,31 @@ export default function WorkspacePage() {
     { id: "sidang", label: "Latihan sidang", icon: FiHelpCircle },
     { id: "kolaborasi", label: "Kolaborasi", icon: FiUsers, info: komentar.terbuka || null },
   ];
-  const GRUP_TAB = [
-    { label: "Ringkasan", ids: ["ringkasan"] },
-    { label: "Penyusunan", ids: ["bimbingan", "berkas", "korpus", "checklist", "alur", "catatan", "koding", "naskah"] },
-    { label: "Analisis", ids: ["data", "tenggat", "timeline", "kutipan"] },
-    { label: "Akhir & kolaborasi", ids: ["laporan", "sidang", "kolaborasi"] },
-  ];
   const petaTab = Object.fromEntries(tabs.map((t) => [t.id, t]));
-  const navItems = GRUP_TAB.flatMap((g) => [
-    { label: g.label, jenis: "label" },
-    ...g.ids.map((tid) => ({ ...petaTab[tid], jenis: "tab" })),
-  ]);
+  const grupAktif = GRUP.find((g) => g.tabs.includes(tab)) ?? GRUP[0];
+  const infoGrup = (g) => {
+    let total = 0;
+    let ada = false;
+    for (const tid of g.tabs) {
+      const v = petaTab[tid]?.info;
+      if (typeof v === "number") {
+        total += v;
+        ada = true;
+      }
+    }
+    return ada ? total : null;
+  };
+  const bukaGrup = (g) => {
+    const target = ingatTab[g.id] ?? (g.tabs.includes(tab) ? tab : g.tabs[0]);
+    setQ("");
+    pilihTab(target);
+  };
+  const kosong =
+    project.documents.length === 0 &&
+    project.quotes.length === 0 &&
+    (project.codes ?? []).length === 0 &&
+    project.revisions.length === 0 &&
+    !(project.naskah ?? []).some((n) => String(n.body ?? "").trim());
   const mencari = q.trim().length >= 2;
 
   return (
@@ -384,31 +446,17 @@ export default function WorkspacePage() {
 
           <nav
             aria-label="Bagian proyek"
-            className="area-scroll mt-2 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1.5 lg:overflow-visible lg:pb-0"
+            className="area-scroll mt-3 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1.5 lg:overflow-visible lg:pb-0"
           >
-            {navItems.map((t, idx) => {
-              if (t.jenis === "label") {
-                return (
-                  <p
-                    key={`label-${idx}`}
-                    className={`hidden w-full px-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:block ${
-                      idx === 0 ? "pt-1" : "pt-3"
-                    }`}
-                  >
-                    {t.label}
-                  </p>
-                );
-              }
-              const aktif = !mencari && tab === t.id;
-              const Ikon = t.icon;
+            {GRUP.map((g) => {
+              const aktif = !mencari && grupAktif.id === g.id;
+              const Ikon = g.icon;
+              const info = infoGrup(g);
               return (
                 <button
-                  key={t.id}
+                  key={g.id}
                   type="button"
-                  onClick={() => {
-                    setQ("");
-                    pilihTab(t.id);
-                  }}
+                  onClick={() => bukaGrup(g)}
                   aria-current={aktif ? "page" : undefined}
                   className={`${aktif ? "btn-primary" : "neu-btn"} flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition lg:w-full ${
                     aktif ? "" : "text-slate-700 hover:text-indigo-700"
@@ -416,11 +464,11 @@ export default function WorkspacePage() {
                 >
                   <span className="flex items-center gap-2">
                     <Ikon className="h-4 w-4 shrink-0" />
-                    {t.label}
+                    {g.label}
                   </span>
-                  {t.info != null && (
+                  {info != null && (
                     <span className={`chip ${aktif ? "bg-white/25 text-white" : "bg-slate-200/80 text-slate-700"}`}>
-                      {t.info}
+                      {info}
                     </span>
                   )}
                 </button>
@@ -451,10 +499,108 @@ export default function WorkspacePage() {
             />
           ) : (
             <>
+              {onboard && editKey && kosong && tab === "ringkasan" && (
+                <section className="glass p-5 sm:p-6">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h2 className="text-lg font-bold tracking-tight text-slate-900">
+                        Selamat datang — mulai dalam 3 langkah
+                      </h2>
+                      <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-600">
+                        Proyek ini masih kosong. Ikuti langkah singkat berikut; semuanya bisa diubah kapan saja.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={tutupOnboarding}
+                      className="text-xs font-semibold text-slate-500 hover:text-indigo-700"
+                    >
+                      Mengerti, sembunyikan
+                    </button>
+                  </div>
+                  <ol className="mt-4 grid gap-3 sm:grid-cols-3">
+                    <li className="neu p-4">
+                      <p className="text-xs font-bold text-indigo-600">1 · Rencana</p>
+                      <p className="mt-1 text-sm font-semibold text-slate-900">Lihat alur & checklist</p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                        Template sudah mengisi 16 subbab, milestone, dan syarat sidang.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => pilihTab("alur")}
+                        className="neu-btn mt-2 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                      >
+                        Buka Alur
+                      </button>
+                    </li>
+                    <li className="neu p-4">
+                      <p className="text-xs font-bold text-indigo-600">2 · Bahan</p>
+                      <p className="mt-1 text-sm font-semibold text-slate-900">Unggah PDF & simpan kutipan</p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                        Tanya isi PDF dengan sitasi halaman, atau tempel tautan ke Korpus.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => pilihTab("berkas")}
+                        className="neu-btn mt-2 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                      >
+                        Buka Berkas
+                      </button>
+                    </li>
+                    <li className="neu p-4">
+                      <p className="text-xs font-bold text-indigo-600">3 · Tulis</p>
+                      <p className="mt-1 text-sm font-semibold text-slate-900">Mulai draf bab & analisis</p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                        Tulis naskah per bab, hitung statistik di browser, catat bimbingan.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => pilihTab("naskah")}
+                        className="neu-btn mt-2 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                      >
+                        Buka Naskah
+                      </button>
+                    </li>
+                  </ol>
+                </section>
+              )}
+              {grupAktif.tabs.length > 1 && (
+                <div
+                  role="tablist"
+                  aria-label={`Menu ${grupAktif.label}`}
+                  className="area-scroll -mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+                >
+                  {grupAktif.tabs.map((tid) => {
+                    const t = petaTab[tid];
+                    const Ikon = t.icon;
+                    const aktif = tab === tid;
+                    return (
+                      <button
+                        key={tid}
+                        type="button"
+                        role="tab"
+                        aria-selected={aktif}
+                        onClick={() => pilihTab(tid)}
+                        className={`${aktif ? "btn-primary" : "neu-btn"} inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold ${
+                          aktif ? "" : "text-slate-700 hover:text-indigo-700"
+                        }`}
+                      >
+                        <Ikon className="h-4 w-4" />
+                        {t.label}
+                        {t.info != null && (
+                          <span className={`chip ${aktif ? "bg-white/25 text-white" : "bg-slate-200/80 text-slate-700"}`}>
+                            {t.info}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               {tab === "ringkasan" && (
                 <div className="grid gap-4 lg:grid-cols-12">
                   <div className="lg:col-span-7 xl:col-span-5">
-                    <Ringkasan project={project} className="h-full" />
+                    <Ringkasan project={project} onPilih={pilihTab} petaTab={petaTab} className="h-full" />
                   </div>
                   <div className="lg:col-span-5 xl:col-span-4">
                     <LogBox projectId={id} logs={project.logs} editKey={editKey} onChanged={load} className="h-full" />
@@ -469,6 +615,14 @@ export default function WorkspacePage() {
                     <BackupBox project={project} editKey={editKey} onChanged={load} className="h-full" />
                   </div>
                 </div>
+              )}
+              {tab === "panduan" && (
+                <PanduanPanel
+                  project={project}
+                  adaDataset={Boolean(dataset)}
+                  petaTab={petaTab}
+                  onPilihTab={pilihTab}
+                />
               )}
               {tab === "bimbingan" && (
                 <div className="space-y-4">
@@ -515,8 +669,9 @@ export default function WorkspacePage() {
                 <KodingPanel projectId={id} codes={project.codes ?? []} editKey={editKey} onChanged={load} />
               )}
               {tab === "naskah" && (
-                <NaskahPanel projectId={id} project={project} editKey={editKey} onChanged={load} />
+                <NaskahPanel projectId={id} project={project} editKey={editKey} onChanged={load} onKeTab={pilihTab} />
               )}
+              {tab === "kritis" && <KritisPanel project={project} onKeTab={pilihTab} />}
               {tab === "data" && <DataPanel projectId={id} dataset={dataset} setDataset={setDatasetState} />}
               {tab === "tenggat" && (
                 <TenggatPanel projectId={id} tasks={project.tasks} editKey={editKey} onChanged={load} />
@@ -558,6 +713,7 @@ export default function WorkspacePage() {
           </p>
         </div>
       </div>
+      {dialog}
     </main>
   );
 }

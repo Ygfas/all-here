@@ -61,6 +61,25 @@ export function ambilTeksTweet(html) {
 
 const teks = (v) => (typeof v === "string" ? v.trim() : "");
 
+/** HTML watch TikTok → {title, author, body} dari __UNIVERSAL_DATA_FOR_REHYDRATION__, atau null. */
+export function parseTiktokHtml(html) {
+  const m = String(html ?? "").match(/<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/i);
+  if (!m) return null;
+  let data;
+  try {
+    data = JSON.parse(m[1]);
+  } catch {
+    return null;
+  }
+  const item = data?.__DEFAULT_SCOPE__?.["webapp.video-detail"]?.itemInfo?.itemStruct;
+  if (!item) return null;
+  const desc = teks(item.desc);
+  const uniqueId = teks(item.author?.uniqueId);
+  const author = teks(item.author?.nickname) || uniqueId;
+  const title = desc ? desc.slice(0, 200) : uniqueId ? `TikTok @${uniqueId}`.slice(0, 200) : null;
+  return { title, author: author ? author.slice(0, 120) : null, body: desc.slice(0, 20000) };
+}
+
 /** Satu item korpus mentah → {url, source, author, title, body} atau {error}. */
 export function rapikanKorpusItem(raw) {
   const url = teks(raw?.url);
@@ -75,7 +94,7 @@ export function rapikanKorpusItem(raw) {
 
   const detected = deteksiSource(url);
   const source = typeof raw?.source === "string" && Object.hasOwn(SOURCES, raw.source) ? raw.source : detected;
-  if (!source) return { error: "Hanya tautan YouTube, TikTok, atau X yang dikenali." };
+  if (!source) return { error: "Hanya tautan YouTube, TikTok, X, atau halaman web http(s) yang dikenali." };
 
   const author = teks(raw?.author);
   if (author.length > 120) return { error: "Penulis maksimal 120 karakter." };

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { buatBackup } from "@/lib/backup.js";
 import { teksRingkas } from "@/lib/snapshot.js";
 import { GlassCard, NeuButton, Notice, PanelTitle } from "./ui.jsx";
+import { toast, useKonfirmasi } from "./umpan.jsx";
 
 const tanggal = (ms) =>
   new Date(ms).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
@@ -15,6 +16,7 @@ export default function BackupBox({ project, editKey, onChanged, className = "" 
   const [versiLabel, setVersiLabel] = useState("");
   const [busyVersi, setBusyVersi] = useState("");
   const fileRef = useRef(null);
+  const { konfirmasi, dialog } = useKonfirmasi();
 
   const snapshots = project.snapshots ?? [];
 
@@ -50,8 +52,9 @@ export default function BackupBox({ project, editKey, onChanged, className = "" 
       e.target.value = "";
       return;
     }
-    const yakin = window.confirm(
-      "Pulihkan cadangan? Tugas, catatan bimbingan, kutipan, milestone, checklist, catatan, outline, syarat sidang, dan berkas tautan akan diganti dengan isi cadangan. Kondisi sekarang otomatis disimpan sebagai versi.",
+    const yakin = await konfirmasi(
+      "Tugas, catatan bimbingan, kutipan, milestone, checklist, catatan, outline, syarat sidang, dan berkas tautan akan diganti dengan isi cadangan. Kondisi sekarang otomatis disimpan sebagai versi.",
+      { judul: "Pulihkan cadangan?", label: "Pulihkan" },
     );
     if (!yakin) {
       e.target.value = "";
@@ -69,7 +72,7 @@ export default function BackupBox({ project, editKey, onChanged, className = "" 
         setErr(data.error || "Gagal memulihkan cadangan.");
         return;
       }
-      setNote("Cadangan dipulihkan.");
+      toast("Cadangan dipulihkan.");
       await onChanged();
     } catch {
       setErr("Tidak bisa menghubungi server.");
@@ -107,9 +110,10 @@ export default function BackupBox({ project, editKey, onChanged, className = "" 
 
   async function pulihkanVersi(s) {
     if (
-      !window.confirm(
-        `Pulihkan versi “${s.label}” (${tanggal(s.createdAt)})? Kondisi sekarang otomatis disimpan dulu sebagai versi baru.`,
-      )
+      !(await konfirmasi(
+        `Kondisi sekarang otomatis disimpan dulu sebagai versi baru.`,
+        { judul: `Pulihkan versi “${s.label}” (${tanggal(s.createdAt)})?`, label: "Pulihkan" },
+      ))
     ) {
       return;
     }
@@ -127,7 +131,7 @@ export default function BackupBox({ project, editKey, onChanged, className = "" 
         setErr(data.error || "Gagal memulihkan versi.");
         return;
       }
-      setNote("Versi dipulihkan.");
+      toast("Versi dipulihkan.");
       await onChanged();
     } catch {
       setErr("Tidak bisa menghubungi server.");
@@ -137,7 +141,7 @@ export default function BackupBox({ project, editKey, onChanged, className = "" 
   }
 
   async function hapusVersi(s) {
-    if (!window.confirm(`Hapus versi “${s.label}” (${tanggal(s.createdAt)})?`)) return;
+    if (!(await konfirmasi("Versi ini akan dihapus dari riwayat.", { judul: `Hapus versi “${s.label}” (${tanggal(s.createdAt)})?`, label: "Hapus" }))) return;
     setErr("");
     setNote("");
     setBusyVersi(s.id);
@@ -152,7 +156,7 @@ export default function BackupBox({ project, editKey, onChanged, className = "" 
         setErr(data.error || "Gagal menghapus versi.");
         return;
       }
-      setNote("Versi dihapus.");
+      toast("Versi dihapus.");
       await onChanged();
     } catch {
       setErr("Tidak bisa menghubungi server.");
@@ -256,6 +260,7 @@ export default function BackupBox({ project, editKey, onChanged, className = "" 
           )}
         </ul>
       </div>
+      {dialog}
     </GlassCard>
   );
 }

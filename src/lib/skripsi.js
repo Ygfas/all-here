@@ -48,24 +48,34 @@ export function progresBab(documents = []) {
   });
 }
 
-/** Satu kalimat langkah paling mendesak; aturan pertama yang cocok menang. */
-export function langkahBerikutnya({ documents = [], tasks = [], revisions = [] } = {}) {
+/** Langkah paling mendesak + tab tujuan tombol "Buka langkah ini". Aturan pertama yang cocok menang. */
+export function langkahBerikutnyaDetail({ documents = [], tasks = [], revisions = [] } = {}) {
   const rev = revisions.find((r) => !r.done);
-  if (rev) return `Selesaikan revisi "${rev.note}" (${CHAPTERS[rev.chapter] ?? CHAPTERS.umum}).`;
+  if (rev) {
+    return {
+      tab: "bimbingan",
+      pesan: `Selesaikan revisi "${rev.note}" (${CHAPTERS[rev.chapter] ?? CHAPTERS.umum}).`,
+    };
+  }
 
   const due = tasks
     .filter((t) => !t.done && t.due_at != null)
     .sort((a, b) => a.due_at - b.due_at)[0];
-  if (due) return `Kejar tenggat "${due.title}".`;
+  if (due) return { tab: "tenggat", pesan: `Kejar tenggat "${due.title}".` };
 
   if (!documents.some((d) => (d.chunks ?? 0) > 0)) {
-    return "Unggah PDF bahan pertama (proposal atau Bab 1) supaya bisa ditanya.";
+    return { tab: "berkas", pesan: "Unggah PDF bahan pertama (proposal atau Bab 1) supaya bisa ditanya." };
   }
 
   const kosong = babKosong(documents);
-  if (kosong.length) return `Lengkapi berkas: belum ada ${kosong.join(", ")}.`;
+  if (kosong.length) return { tab: "berkas", pesan: `Lengkapi berkas: belum ada ${kosong.join(", ")}.` };
 
-  return "Revisi dan tenggat sudah beres. Tanya bahan atau uji data.";
+  return { tab: "data", pesan: "Revisi dan tenggat sudah beres. Tanya bahan atau uji data." };
+}
+
+/** Satu kalimat langkah paling mendesak; aturan pertama yang cocok menang. */
+export function langkahBerikutnya(project) {
+  return langkahBerikutnyaDetail(project).pesan;
 }
 
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];

@@ -3,25 +3,30 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import {
   FiActivity,
+  FiAlertTriangle,
   FiArrowRight,
   FiBarChart2,
   FiBookOpen,
   FiCheckSquare,
   FiClock,
+  FiCompass,
   FiEdit3,
   FiFileText,
   FiFlag,
   FiHelpCircle,
   FiList,
   FiMessageSquare,
+  FiPlay,
   FiPrinter,
   FiUsers,
 } from "react-icons/fi";
 import { getProjects, saveProject } from "@/lib/local.js";
 import { skorKesiapan } from "@/lib/siap.js";
 import { labelMilestone } from "@/lib/timeline.js";
+import { TEMPLATES, infoTemplate } from "@/lib/template.js";
 import { Badge, GlassCard, Notice, PrimaryButton } from "@/components/ui.jsx";
 
 const FITUR = [
@@ -61,9 +66,19 @@ const FITUR = [
     isi: "Tulis catatan bebas dan hubungkan dengan [[Judul Catatan]] seperti Obsidian — backlink dan peta graph antar catatan membantu brainstorming ide skripsi.",
   },
   {
+    judul: "Panduan",
+    icon: FiCompass,
+    isi: "Panduan pemula 6 langkah untuk semua jurusan: pilih metode, ikuti alur, buka glosarium istilah, dan pakai pembantu memilih uji statistik.",
+  },
+  {
+    judul: "Uji kritis",
+    icon: FiAlertTriangle,
+    isi: "Periksa naskah tanpa LLM: sorot klaim tanpa sitasi, klaim sebab-akibat tanpa bukti, kata lemah, paragraf panjang, dan bab kosong — lengkap dengan skor dan daftar perbaikan.",
+  },
+  {
     judul: "Alur",
     icon: FiList,
-    isi: "Outline 16 subbab standar per bab plus daftar kelengkapan sidang (transkrip, pengesahan, bebas plagiasi, slide) yang bisa dicentang dan ditambah sendiri.",
+    isi: "Outline subbab standar tiap bab plus daftar kelengkapan sidang (transkrip, pengesahan, bebas plagiasi, slide) yang bisa dicentang dan ditambah sendiri.",
   },
   {
     judul: "Kolaborasi",
@@ -97,9 +112,11 @@ export default function Home() {
   const [title, setTitle] = useState("");
   const [template, setTemplate] = useState("kuantitatif");
   const [busy, setBusy] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
   const [error, setError] = useState("");
   const [projects, setProjects] = useState([]);
   const [ringkas, setRingkas] = useState({});
+  const infoTerpilih = template ? infoTemplate(template) : null;
 
   useEffect(() => {
     const list = getProjects();
@@ -159,25 +176,104 @@ export default function Home() {
     }
   }
 
+  async function cobademo() {
+    setError("");
+    setDemoBusy(true);
+    try {
+      const res = await fetch("/api/demo", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "Gagal membuat proyek demo.");
+        return;
+      }
+      saveProject({ id: data.id, title: data.title, editKey: data.editKey });
+      router.push(`/p/${data.id}?tab=ringkasan#k=${data.editKey}`);
+    } catch {
+      setError("Tidak bisa menghubungi server.");
+    } finally {
+      setDemoBusy(false);
+    }
+  }
+
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-16">
-      <span className="inline-flex items-center gap-2 rounded-full bg-white/75 px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-indigo-700 ring-1 ring-indigo-100">
-        All Three · workspace skripsi
-      </span>
-      <h1 className="mt-4 max-w-3xl text-3xl font-bold leading-[1.1] tracking-tight text-slate-900 sm:text-4xl lg:text-[3.25rem]">
-        Bahan, data, dan{" "}
-        <span className="bg-gradient-to-r from-indigo-600 to-cyan-600 bg-clip-text text-transparent">
-          tenggat kuliah
-        </span>{" "}
-        di satu tempat.
-      </h1>
-      <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
-        Biasanya skripsi mandek karena tiga hal: bahan yang menumpuk dan lupa isinya, data yang belum diuji, dan
-        tenggat yang cuma nongkrong di chat grup. Taruh ketiganya di satu proyek, tanpa perlu daftar akun.
-      </p>
+      <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
+        <div className="lg:col-span-7">
+          <span className="inline-flex items-center gap-2 rounded-full bg-white/75 px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-indigo-700 ring-1 ring-indigo-100">
+            All Three · workspace skripsi
+          </span>
+          <h1 className="mt-4 max-w-3xl text-3xl font-bold leading-[1.1] tracking-tight text-slate-900 sm:text-4xl lg:text-[3.25rem]">
+            Bahan, data, dan{" "}
+            <span className="bg-gradient-to-r from-indigo-600 to-cyan-600 bg-clip-text text-transparent">
+              tenggat kuliah
+            </span>{" "}
+            di satu tempat.
+          </h1>
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
+            Skripsi, tesis, laporan magang/PKL, penelitian pengembangan, atau makalah — untuk semua jurusan. Bahan, data,
+            naskah, dan tenggat ada di satu proyek, tanpa perlu daftar akun.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <PrimaryButton type="button" onClick={cobademo} disabled={demoBusy}>
+              <FiPlay className="mr-1.5 inline h-4 w-4" /> {demoBusy ? "Menyiapkan demo…" : "Coba proyek demo"}
+            </PrimaryButton>
+            <a href="#mulai" className="neu-btn inline-flex items-center px-4 py-2.5 text-sm font-semibold text-slate-700">
+              Mulai proyek sendiri
+            </a>
+          </div>
+          {error && (
+            <div className="mt-3 max-w-xl">
+              <Notice>{error}</Notice>
+            </div>
+          )}
+        </div>
+        <div className="lg:col-span-5">
+          <div className="glass overflow-hidden p-2">
+            <Image
+              src="/screenshots/workspace-desktop.png"
+              width={1422}
+              height={1154}
+              alt="Tampilan workspace All Three: ringkasan proyek, berkas, dan tenggat"
+              className="h-auto w-full rounded-[1.25rem]"
+              priority
+            />
+          </div>
+        </div>
+      </div>
 
-      <div className="mt-8 grid gap-4 lg:grid-cols-12 lg:items-start">
-        <GlassCard className="lg:col-span-5">
+      <section className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Untuk siapa">
+        <div className="neu p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">Kuantitatif</p>
+          <p className="mt-1 text-sm font-semibold text-slate-900">Bersihkan CSV & uji statistik</p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-600">
+            Shapiro-Wilk, Levene, Cronbach, ANOVA, Mann-Whitney, dan lainnya — semua di browser, data tidak diunggah.
+          </p>
+        </div>
+        <div className="neu p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">Kualitatif</p>
+          <p className="mt-1 text-sm font-semibold text-slate-900">Transkrip, koding, dan tema</p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-600">
+            Transkrip audio wawancara, kelompok tema→kode, matriks tema × sumber, ringkasan Markdown Bab 4.
+          </p>
+        </div>
+        <div className="neu p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">Lintas jurusan</p>
+          <p className="mt-1 text-sm font-semibold text-slate-900">R&D, magang/PKL, metode campuran</p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-600">
+            Enam template karya siap pakai, panduan pemula 6 langkah, glosarium istilah, dan uji kritis naskah.
+          </p>
+        </div>
+        <div className="neu p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">Dosen pembimbing</p>
+          <p className="mt-1 text-sm font-semibold text-slate-900">Ruang pembimbing tanpa akun</p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-600">
+            Buka link dari mahasiswa, beri komentar, verifikasi revisi, dan pantau kesiapan sidang di /dosen.
+          </p>
+        </div>
+      </section>
+
+      <div className="mt-10 grid gap-4 lg:grid-cols-12 lg:items-start">
+        <GlassCard id="mulai" className="lg:col-span-5 scroll-mt-6">
           <form onSubmit={buat}>
             <h2 className="text-lg font-bold tracking-tight text-slate-900">
               Mulai proyek baru
@@ -203,20 +299,40 @@ export default function Home() {
                 onChange={(e) => setTemplate(e.target.value)}
                 className="field min-w-0 w-full px-4 py-3 text-sm text-slate-900"
               >
-                <option value="kuantitatif">Skripsi kuantitatif — 16 subbab + syarat sidang</option>
-                <option value="kualitatif">Skripsi kualitatif — pedoman wawancara &amp; koding</option>
-                <option value="makalah">Makalah — 3 bab ringkas</option>
+                {TEMPLATES.map((tid) => (
+                  <option key={tid} value={tid}>
+                    {infoTemplate(tid).label}
+                  </option>
+                ))}
                 <option value="">Kosong — mulai dari nol</option>
               </select>
-              <p className="text-xs leading-relaxed text-slate-600">
-                {template === "kuantitatif" &&
-                  "Mengisi 16 subbab, 4 milestone (14/30/60/120 hari), 5 tugas, 6 syarat sidang, dan 3 catatan kerangka."}
-                {template === "kualitatif" &&
-                  "Mengisi 16 subbab versi kualitatif (wawancara, triangulasi), 4 milestone, 5 tugas, 6 syarat sidang, dan catatan Pedoman Wawancara, Kerangka Koding, Catatan Lapangan."}
-                {template === "makalah" &&
-                  "Mengisi 3 bab (pendahuluan, pembahasan, penutup), 2 milestone, 4 tugas, dan catatan Daftar Pustaka."}
-                {template === "" && "Proyek kosong tanpa outline, milik, atau catatan awal."}
-              </p>
+              {infoTerpilih ? (
+                <div className="neu p-3 text-xs leading-relaxed text-slate-600">
+                  <p className="text-sm font-semibold text-slate-900">{infoTerpilih.label}</p>
+                  <p className="mt-0.5 text-slate-500">Cocok untuk: {infoTerpilih.untuk}</p>
+                  <p className="mt-1">{infoTerpilih.deskripsi}</p>
+                  <details className="mt-2">
+                    <summary className="cursor-pointer font-semibold text-indigo-700">
+                      Lihat isi template ({infoTerpilih.outline} subbab, {infoTerpilih.catatan.length} catatan)
+                    </summary>
+                    <ul className="mt-1.5 space-y-0.5">
+                      {infoTerpilih.bab.map((b) => (
+                        <li key={b.chapter}>
+                          <span className="font-semibold text-slate-700">{b.label}</span> ({b.jumlah}): {b.judul.join(", ")}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-1.5">
+                      Catatan: {infoTerpilih.catatan.join(", ")}. {infoTerpilih.tugas} tugas, {infoTerpilih.milestone} milestone
+                      {infoTerpilih.admin > 0 ? `, ${infoTerpilih.admin} butir kelengkapan` : ""}.
+                    </p>
+                  </details>
+                </div>
+              ) : (
+                <p className="text-xs leading-relaxed text-slate-600">
+                  Proyek kosong tanpa outline, milestone, atau catatan awal — isi sendiri semuanya.
+                </p>
+              )}
               <PrimaryButton type="submit" disabled={busy} className="shrink-0">
                 {busy ? "Membuat…" : "Mulai proyek"}
               </PrimaryButton>

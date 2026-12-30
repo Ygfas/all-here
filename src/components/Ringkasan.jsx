@@ -1,12 +1,12 @@
-import { babKosong, langkahBerikutnya } from "@/lib/skripsi.js";
+import { babKosong, langkahBerikutnyaDetail } from "@/lib/skripsi.js";
 import { skorKesiapan } from "@/lib/siap.js";
-import { Badge, GlassCard } from "./ui.jsx";
+import { Badge, GlassCard, NeuButton } from "./ui.jsx";
 
-export default function Ringkasan({ project, className = "" }) {
+export default function Ringkasan({ project, onPilih, petaTab = {}, className = "" }) {
   const revisiTerbuka = project.revisions.filter((r) => !r.done).length;
   const tenggatAktif = project.tasks.filter((t) => !t.done && t.due_at != null).length;
   const kosong = babKosong(project.documents);
-  const langkah = langkahBerikutnya(project);
+  const langkah = langkahBerikutnyaDetail(project);
   const siap = skorKesiapan(project);
 
   return (
@@ -23,10 +23,17 @@ export default function Ringkasan({ project, className = "" }) {
           {kosong.length ? `${kosong.length} bab tanpa berkas` : "semua bab ada berkas"}
         </Badge>
       </div>
-      <p className="mt-3 text-sm leading-relaxed text-slate-700">
-        <span className="font-semibold text-slate-900">Langkah berikutnya: </span>
-        {langkah}
-      </p>
+      <div className="mt-3 flex flex-wrap items-start gap-3">
+        <p className="min-w-0 flex-1 text-sm leading-relaxed text-slate-700">
+          <span className="font-semibold text-slate-900">Langkah berikutnya: </span>
+          {langkah.pesan}
+        </p>
+        {onPilih && (
+          <NeuButton onClick={() => onPilih(langkah.tab)} className="shrink-0 !px-3 !py-1.5 text-xs">
+            Buka {petaTab[langkah.tab]?.label ?? "bagiannya"} →
+          </NeuButton>
+        )}
+      </div>
     </GlassCard>
   );
 }

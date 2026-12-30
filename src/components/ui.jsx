@@ -1,5 +1,9 @@
-export function GlassCard({ children, className = "" }) {
-  return <section className={`glass p-5 sm:p-7 ${className}`}>{children}</section>;
+export function GlassCard({ children, className = "", ...props }) {
+  return (
+    <section className={`glass p-5 sm:p-7 ${className}`} {...props}>
+      {children}
+    </section>
+  );
 }
 
 export function NeuButton({ children, className = "", ...props }) {

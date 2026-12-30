@@ -5,6 +5,7 @@ import { FiCalendar, FiTrash2 } from "react-icons/fi";
 import { barisTindakLanjut, pertemuanKeIcsItems } from "@/lib/pertemuan.js";
 import { toICS } from "@/lib/ics.js";
 import { Badge, GlassCard, Notice, PanelTitle, PrimaryButton } from "./ui.jsx";
+import { toast, useKonfirmasi } from "./umpan.jsx";
 
 const KOSONG = { date: "", agenda: "", hasil: "", tindakLanjut: "" };
 
@@ -26,6 +27,7 @@ export default function PertemuanPanel({ projectId, pertemuan, editKey, onChange
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const { konfirmasi, dialog } = useKonfirmasi();
 
   const ubah = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
 
@@ -67,7 +69,7 @@ export default function PertemuanPanel({ projectId, pertemuan, editKey, onChange
   }
 
   async function hapus(p) {
-    if (!window.confirm("Hapus catatan pertemuan ini?")) return;
+    if (!(await konfirmasi("Catatan pertemuan ini akan dihapus.", { judul: `Hapus pertemuan ${fmtTanggal(p.dateAt ?? p.date)}?`, label: "Hapus" }))) return;
     setErr("");
     setBusy(true);
     try {
@@ -80,6 +82,7 @@ export default function PertemuanPanel({ projectId, pertemuan, editKey, onChange
         setErr("Gagal menghapus pertemuan.");
         return;
       }
+      toast("Catatan pertemuan dihapus.");
       await onChanged();
     } catch {
       setErr("Tidak bisa menghubungi server.");
@@ -210,6 +213,7 @@ export default function PertemuanPanel({ projectId, pertemuan, editKey, onChange
           </button>
         </div>
       )}
+      {dialog}
     </GlassCard>
   );
 }
